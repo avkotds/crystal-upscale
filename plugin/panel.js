@@ -31,15 +31,21 @@ function mount(root,state,actions){
   const details=node(top,"div",{...col,...flex,margin:"0px 5px 0px 8px"});
   const name=text(details,"",{...label,whiteSpace:"nowrap",textOverflow:"ellipsis",overflow:"hidden"});
   const dims=text(details,"",mute);
-  const gear=button(top,"⚙",()=>toggle(true),{width:"36px",minWidth:"34px",fontSize:"17px"});
+  const gear=headerAction(top,"30px","transparent",()=>toggle(true));
+  Object.assign(gear.style,{height:"30px",borderRadius:"5px"});
+  const cog=node(gear,"img",{width:"18px",height:"18px"});
+  cog.setAttribute("src","icons/settings.svg");cog.setAttribute("alt","");cog.setAttribute("aria-hidden","true");
+  gear.addEventListener("mouseenter",()=>{if(!state.busy)gear.style.backgroundColor="rgba(128,145,168,.28)";});
+  gear.addEventListener("mouseleave",()=>{gear.style.backgroundColor="transparent";});
   gear.title="Settings";gear.setAttribute("aria-label","Settings");
   const strip=node(box,"div",{...row,justifyContent:"space-between",padding:"10px 0px",borderBottom:"1px solid rgba(155,155,155,.33)"});
-  const sent=text(strip,"",{...label,padding:"4px 6px",borderRadius:"5px",cursor:"pointer",
+  const sent=text(strip,"",{...label,fontSize:"11px",whiteSpace:"nowrap",padding:"4px 5px",borderRadius:"5px",cursor:"pointer",
     border:"1px solid transparent",backgroundColor:"rgba(65,145,255,.22)"});
   sent.setAttribute("role","button");sent.setAttribute("tabindex","0");
+  const sizes={hd:["HD","HD","fhd"],fhd:["FHD","Full HD","canvas"],canvas:["OG","Original canvas","hd"]};
   function toggleSize(){
     if(!state.source||state.busy)return;
-    state.canvas=!state.canvas;state.message="";update();
+    state.mode=sizes[state.mode||"hd"][2];state.message="";update();
   }
   sent.addEventListener("click",toggleSize);
   sent.addEventListener("keydown",e=>{
@@ -48,7 +54,7 @@ function mount(root,state,actions){
   sent.addEventListener("focus",()=>{sent.style.borderColor="#9acbff";});
   sent.addEventListener("blur",()=>{sent.style.borderColor="transparent";});
   text(strip,"→",{fontSize:"14px",opacity:.85});
-  const output=text(strip,"",label);
+  const output=text(strip,"",{...label,fontSize:"11px",whiteSpace:"nowrap"});
   const price=text(strip,"",{...label,borderLeft:"1px solid rgba(155,155,155,.5)",paddingLeft:"6px"});
   strip.setAttribute("aria-live","polite");
   const warning=text(box,"",{...mute,marginTop:"4px"});
@@ -94,8 +100,8 @@ function mount(root,state,actions){
   const done=button(bar,"Back",()=>toggle(false),{width:"64px",minWidth:"64px"});
   done.title="Back to upscale (Esc)";
   const cluster=node(bar,"div",row);
-  function headerAction(width,fill,handler){
-    const el=node(cluster,"div",{...row,width,height:"32px",justifyContent:"center",borderRadius:"16px",
+  function headerAction(parent,width,fill,handler){
+    const el=node(parent,"div",{...row,width,height:"32px",justifyContent:"center",borderRadius:"16px",
       border:"2px solid transparent",cursor:"pointer",backgroundColor:fill});
     el.setAttribute("role","button");el.setAttribute("tabindex","0");
     el.addEventListener("focus",()=>{el.style.borderColor="#9acbff";});
@@ -106,13 +112,13 @@ function mount(root,state,actions){
     });
     return el;
   }
-  const more=headerAction("32px","rgba(145,145,145,0.22)",()=>{if(!waiting)reveal(!expanded,true);});
+  const more=headerAction(cluster,"32px","rgba(145,145,145,0.22)",()=>{if(!waiting)reveal(!expanded,true);});
   more.title="Token actions";more.setAttribute("aria-label","Token actions");
   more.setAttribute("aria-expanded","false");more.setAttribute("aria-haspopup","menu");
   Object.assign(more.style,{marginRight:"4px",display:"none"});
   const dots=[0,1,2].map(i=>node(more,"div",{width:"3px",height:"3px",borderRadius:"2px",
     backgroundColor:"#fff",marginLeft:i?"3px":"0px"}));
-  const check=headerAction("112px","rgba(25,135,82,0.5)",checkUpdates);
+  const check=headerAction(cluster,"112px","rgba(25,135,82,0.5)",checkUpdates);
   const icon=node(check,"img",{width:"14px",height:"14px",marginRight:"5px"});
   icon.setAttribute("alt","");icon.setAttribute("aria-hidden","true");
   icon.setAttribute("src","icons/refresh.svg");
@@ -135,37 +141,50 @@ function mount(root,state,actions){
   setUpdateLabel(versionName);
   const secondary=node(settings,"div",{...row,justifyContent:"center",display:"none",marginTop:"6px",padding:"3px",borderRadius:"5px",backgroundColor:"rgba(90,145,214,.12)"});
   secondary.setAttribute("role","menu");secondary.setAttribute("aria-label","Token actions");
-  const entry=node(settings,"div",{...row,marginTop:"12px"});
-  const field=node(entry,"sp-textfield",{...flex,width:"90px",margin:"0px 6px 0px 0px"});
+  const entry=node(settings,"div",{...col,marginTop:"12px"});
+  const field=node(entry,"sp-textfield",{width:"100%",margin:"0px"});
   field.setAttribute("type","password");
   field.setAttribute("aria-label","Replicate API token");
   field.setAttribute("placeholder","Replicate API token");
   if(actions.demo)field.disabled=true;
-  const save=button(entry,"Save",saveKey,{minWidth:"62px",width:"68px"},"cta");
+  const save=button(entry,"Save",saveKey,{marginTop:"8px",width:"100%"},"cta");
   save.setAttribute("aria-live","polite");
-  let expanded=false,hasKey=false,noteTimer;
+  const savedLabel=text(entry,"Token saved",{...label,marginTop:"8px",height:"32px",alignItems:"center",
+    justifyContent:"center",textAlign:"center",borderRadius:"16px",backgroundColor:"rgba(25,135,82,.5)",color:"#fff",display:"none"});
+  savedLabel.setAttribute("role","status");savedLabel.setAttribute("aria-live","polite");
+  let expanded=false,hasKey=false,checking=false,writing=false;
   function reveal(show,focus=false){
     expanded=hasKey&&show;
     secondary.style.display=expanded?"flex":"none";
     more.setAttribute("aria-expanded",String(expanded));
     if(focus)focusOn(expanded?verify:more);
   }
-  function saveState(caption="Save",announcement="Save token"){
-    if(noteTimer)clearTimeout(noteTimer);
-    save.textContent=caption;save.setAttribute("aria-label",announcement);
-    if(caption!=="Save")noteTimer=setTimeout(()=>saveState(),1700);
+  function saveState(){
+    const draft=!!(field.value||"").trim()||!!(actions.demo&&!hasKey);
+    const caption=writing?"Saving…":checking?"Checking…":"Save";
+    save.textContent=caption;
+    save.setAttribute("aria-label",caption==="Save"?"Save token":caption);
+    save.disabled=waiting||checking||!draft;
+    const stored=hasKey&&!draft&&!checking&&!writing;
+    save.style.display=stored?"none":"flex";
+    save.style.justifyContent="center";
+    savedLabel.style.display=stored?"flex":"none";
+    field.disabled=waiting||!!actions.demo;
   }
   function saved(on){
-    hasKey=on;
+    hasKey=on;saveState();
     more.style.display=on?"flex":"none";
     reveal(false);
   }
   field.addEventListener("focus",()=>reveal(false));
-  field.addEventListener("input",()=>saveState());
+  function onEdit(){
+    feedback.textContent="";feedback.style.display="none";saveState();
+  }
+  field.addEventListener("input",onEdit);
   async function perform(fn){
-    if(waiting||!visible)return;
+    if(waiting||checking||!visible)return;
     const current=++epoch;
-    waiting=true;save.disabled=true;check.setAttribute("aria-disabled","true");
+    waiting=true;saveState();check.setAttribute("aria-disabled","true");
     feedback.textContent="";feedback.style.display="none";
     try{
       const note=await fn();
@@ -173,20 +192,27 @@ function mount(root,state,actions){
     }catch(_){
       if(current===epoch&&visible){feedback.textContent="Check token or storage.";feedback.style.display="flex";}
     }finally{
-      waiting=false;save.disabled=false;check.setAttribute("aria-disabled","false");
+      waiting=false;saveState();check.setAttribute("aria-disabled","false");
     }
   }
   function saveKey(){
+    if(save.disabled)return;
     return perform(async()=>{
-      const value=field.value||"";field.value="";saveState();
-      if(!actions.demo&&!value.trim()){focusOn(field);return "Paste a token first.";}
-      await actions.settings.save(value);saved(true);saveState("Saved","Token saved");return "";
+      const value=field.value||"";
+      writing=true;saveState();
+      try{
+        await actions.settings.save(value);
+        field.value="";saved(true);
+        return "";
+      }catch(e){
+        const known=["Enter a valid token.","Secure storage unavailable. Token not saved.","Could not confirm save. Try again."];
+        return known.includes(e.message)?e.message:"Could not confirm save. Try again.";
+      }finally{writing=false;}
     });
   }
   const verify=link(secondary,"Verify",()=>perform(async()=>{
     reveal(false,true);
     const answer=await actions.settings.verify();
-    if(answer==="Token verified."){saveState("✓","Token verified");return "";}
     return answer;
   }));
   const forget=link(secondary,"Forget",()=>perform(async()=>{
@@ -204,14 +230,18 @@ function mount(root,state,actions){
   const footer=node(settings,"div",{...row,justifyContent:"center",marginTop:"12px"});
   const billing=link(footer,"Billing ↗",()=>perform(()=>{reveal(false);return actions.settings.billing();}));
   function toggle(opening){
-    if(state.busy)return;
-    visible=opening;reveal(false);saveState();
+    if(state.busy||waiting)return;
+    visible=opening;reveal(false);
     const current=++epoch;
     field.value="";feedback.textContent="";feedback.style.display="none";
     settings.style.display=visible?"flex":"none";box.style.display=visible?"none":"flex";
     if(visible){
-      canOpen=false;setUpdateLabel(versionName);saved(false);
-      actions.settings.read().then(v=>{if(epoch===current)saved(!!v);}).catch(()=>{if(epoch===current)saved(false);});
+      checking=true;canOpen=false;setUpdateLabel(versionName);saved(false);
+      actions.settings.read().then(v=>{
+        if(epoch===current){checking=false;saved(!!v);}
+      }).catch(()=>{
+        if(epoch===current){checking=false;saved(false);}
+      });
       focusOn(actions.demo?done:field);
     }else focusOn(gear);
   }
@@ -228,19 +258,23 @@ function mount(root,state,actions){
     dims.textContent=s?s.width+" × "+s.height:"";
     if(state.image&&img.getAttribute("src")!==state.image)img.setAttribute("src",state.image);
     img.style.display=state.image?"flex":"none";
-    const j=s?planFor(s,state.scale,state.creativity,state.canvas):null;
-    sent.textContent=j?j.x+"×"+j.y:"—";
-    sent.title=!s?"Select a layer":state.canvas?"Use capped layer size":"Use original canvas · "+s.canvasWidth+"×"+s.canvasHeight;
-    sent.setAttribute("aria-label",sent.title);sent.setAttribute("aria-pressed",String(!!state.canvas));
+    const mode=state.mode||"hd";
+    const [badge,description,next]=sizes[mode];
+    const j=s?planFor(s,state.scale,state.creativity,mode):null;
+    sent.textContent=j?badge+" "+j.x+"×"+j.y:"—";
+    sent.title=s?description+". Click for "+sizes[next][1]:"Select a layer";
+    sent.setAttribute("aria-label",s?description+" "+j.x+" × "+j.y+". Switch to "+sizes[next][1]:sent.title);
     sent.setAttribute("aria-disabled",String(!s||state.busy));
-    sent.style.backgroundColor=state.canvas?"rgba(65,145,255,.44)":"rgba(65,145,255,.22)";
+    sent.style.backgroundColor=mode==="hd"?"rgba(65,145,255,.22)":"rgba(65,145,255,.36)";
     output.textContent=j?j.width+"×"+j.height:"—";
     price.textContent=j&&!j.blocked?"≈"+j.cost:"—";
     price.title="Estimated prediction cost";
     const smaller=j&&Math.max(j.width,j.height)<Math.max(s.width,s.height);
     warning.textContent=!j?"":j.blocked||(smaller?"Output is smaller than the source.":"");
     warning.style.display=warning.textContent?"flex":"none";
-    gear.disabled=scale.disabled=slider.disabled=state.busy;
+    gear.setAttribute("aria-disabled",String(state.busy));
+    gear.style.opacity=state.busy?"0.5":"1";
+    scale.disabled=slider.disabled=state.busy;
     go.disabled=!!(state.busy||!s||j.blocked);
     go.textContent=state.busy?"Working…":"Generate";
     go.title=j&&!j.blocked?"Generate · estimated "+j.cost:"Generate";go.setAttribute("aria-label",go.title);
@@ -248,6 +282,7 @@ function mount(root,state,actions){
     status.style.opacity=state.message?"1":"0.78";
   }
   update();
-  return {update,go,scale,slider,box,gear,toggle,settings,field,done,save,verify,forget,check,billing,feedback,sent,output,price,more,secondary,warning,version,icon,dots};
+  function resetSettings(){field.value="";reveal(false);saveState();if(!waiting){visible=false;epoch++;checking=false;settings.style.display="none";box.style.display="flex";}}
+  return {resetSettings,update,go,scale,slider,box,gear,cog,toggle,settings,field,done,save,savedLabel,verify,forget,check,billing,feedback,sent,output,price,more,secondary,warning,version,icon,dots};
 }
 module.exports={mount};

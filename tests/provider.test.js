@@ -1,18 +1,7 @@
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
-const {deflateSync,crc32}=require("node:zlib");
+const {png}=require("./synthetic.js");
 const {plan,price,run,equalBytes,inspectPNG}=require("../plugin/crystal");
-const u32=n=>{const b=Buffer.alloc(4);b.writeUInt32BE(n);return b;};
-function chunk(t,d){
- const b=Buffer.concat([Buffer.from(t),d]);
- return Buffer.concat([u32(d.length),b,u32(crc32(b))]);
-}
-function png(w,h){
- const b=Buffer.concat([Buffer.from("89504e470d0a1a0a","hex"),
-  chunk("IHDR",Buffer.concat([u32(w),u32(h),Buffer.from([8,2,0,0,0])])),
-  chunk("IDAT",deflateSync(Buffer.alloc((3*w+1)*h))),chunk("IEND",Buffer.alloc(0))]);
- return Uint8Array.from(b).buffer;
-}
 const job=plan(1920,1080,2),input=png(job.x,job.y),output=png(job.width,job.height);
 test("1280 long edge with 2× default, 3× UHD and 4× square",()=>{
  assert.deepEqual(job,{scale:2,x:1280,y:720,width:2560,height:1440,pixels:3686400,cost:"$0.05",creativity:8});
@@ -126,4 +115,19 @@ test("rejected model request cleans the file and never tries a second endpoint",
  const s=service({invalid:true,fileID:"layer.png"});
  await assert.rejects(run(s.args),/rejected the request \(422\)/);
  assert.deepEqual(s.history,[["/files","POST"],["/models/philz1337x/crystal-upscaler/predictions","POST"],["/files/layer.png","DELETE"]]);
+});
+
+test("Full HD caps the selected layer, preserving aspect and avoiding enlargement",()=>{
+ for(const [w,h,x,y,cost] of [
+   [1920,1080,1920,1080,"$0.10"],[1080,1920,1080,1920,"$0.10"],
+   [3000,3000,1920,1920,"$0.20"],[3000,2000,1920,1280,"$0.20"],
+   [1927,1078,1920,1074,"$0.10"],[800,600,800,600,"$0.05"],[1501,997,1501,997,"$0.10"]
+ ]){
+   const s={width:w,height:h,left:0,top:0,canvasWidth:w,canvasHeight:h};
+   const j=planFor(s,2,8,"fhd");
+   assert.deepEqual([j.x,j.y,j.width,j.height,j.cost,j.blocked],[x,y,x*2,y*2,cost,""]);
+   assert.ok(Math.abs(j.x*h-j.y*w)<=Math.max(w,h)*0.5);
+ }
+ assert.throws(()=>planFor(offset,2,8,"other"));
+ assert.match(planFor({...offset,left:-20000},2,8,"fhd").blocked,/outside/);
 });

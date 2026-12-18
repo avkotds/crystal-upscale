@@ -7,11 +7,12 @@ const TIERS = [[4400000,5],[8800000,10],[17600000,20],[27500000,40],
 function price(pixels){
   return "$"+(TIERS.find(([limit])=>pixels<=limit)[1]/100).toFixed(2);
 }
-function plan(width,height,scale=2,creativity=8) {
+function plan(width,height,scale=2,creativity=8,cap=1280) {
   if (![width,height].every(n=>Number.isInteger(n)&&n>0)) throw Error("Choose a layer with visible pixels.");
   if (![2,3,4].includes(scale)) throw Error("Choose 2×, 3× or 4×.");
   if (!Number.isFinite(creativity)||creativity<0||creativity>10) throw Error("Use creativity 0–10.");
-  const ratio=Math.min(1,1280/Math.max(width,height));
+  if(cap!==1280&&cap!==1920)throw Error("Choose HD or Full HD.");
+  const ratio=Math.min(1,cap/Math.max(width,height));
   const x=Math.round(width*ratio), y=Math.round(height*ratio);
   if (Math.min(x,y)<1) throw Error("Layer is too thin for this size.");
   const pixels=x*y*scale*scale;
@@ -22,18 +23,26 @@ function sizeIssue(job){
     return "Limit: 8,192 px per side and 36 MP. Lower scale or tap the size.";
   return "";
 }
-function planFor(s,scale,creativity,canvas=false){
-  const base=plan(s.width,s.height,scale,creativity);
+function planFor(s,scale,creativity,mode="hd"){
+  // Accept the earlier boolean canvas flag for existing callers.
+  if(typeof mode==="boolean")mode=mode?"canvas":"hd";
+  if(!["hd","fhd","canvas"].includes(mode))throw Error("Choose an input size.");
+  const canvas=mode==="canvas";
+  const base=plan(s.width,s.height,scale,creativity,mode==="fhd"?1920:1280);
   const cw=s.canvasWidth,ch=s.canvasHeight;
   if(![cw,ch].every(n=>Number.isInteger(n)&&n>0))throw Error("Canvas dimensions unavailable.");
-  const job={...base,canvas:!!canvas};
+  const job={...base,mode,canvas};
   if(canvas){
     const width=cw*scale,height=ch*scale,pixels=width*height;
     Object.assign(job,{x:cw,y:ch,width,height,pixels,cost:price(pixels)});
   }
   job.blocked=sizeIssue(job);
-  if(canvas&&(s.left<0||s.top<0||s.left+s.width>cw||s.top+s.height>ch))
-    job.blocked="Layer extends outside canvas. Tap the size to use the layer.";
+  const spanX=Math.max(cw,s.left+s.width)-Math.min(0,s.left);
+  const spanY=Math.max(ch,s.top+s.height)-Math.min(0,s.top);
+  if(canvas&&(spanX>cw||spanY>ch))
+    job.blocked="Original canvas would cut off part of this layer. Tap the size once for HD or twice for Full HD.";
+  if(!canvas&&(Math.max(spanX,spanY)>16384||spanX*spanY>36000000))
+    job.blocked="Layer is too far outside the canvas to prepare safely.";
   if(Math.max(cw,ch,s.width,s.height)>16384||Math.max(cw*ch,s.width*s.height)>36000000)
     job.blocked="Source exceeds the 36 MP or 16,384 px working limit.";
   return job;

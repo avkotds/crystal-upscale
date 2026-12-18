@@ -3,7 +3,7 @@ const {entrypoints,storage,shell}=require("uxp");
 const {action}=require("photoshop");
 const api=require("./crystal.js"), ps=require("./photoshop.js"), panel=require("./panel.js");
 const settings=require("./settings.js").createSettings(storage.secureStorage,shell);
-const state={source:null,canvas:false,scale:2,creativity:8,image:"",message:"",busy:false};
+const state={source:null,mode:"hd",scale:2,creativity:8,image:"",message:"",busy:false};
 let root,ui,last,pending,timer,active=false,preview=Promise.resolve(),revision=0;
 function update(){if(ui) ui.update();}
 function message(text){state.message=text;update();}
@@ -17,11 +17,11 @@ async function refresh(force=false){
     next=ps.source();
     api.plan(next.width,next.height,state.scale);
   }catch(e){
-    state.canvas=false;state.source=null;state.image="";message(e.message);return;
+    state.mode="hd";state.source=null;state.image="";message(e.message);return;
   }
   if(!force && JSON.stringify(state.source)===JSON.stringify(next)) return;
   const current=++revision;
-  if(!state.source||next.doc!==state.source.doc||next.layer!==state.source.layer||next.canvasWidth!==state.source.canvasWidth||next.canvasHeight!==state.source.canvasHeight)state.canvas=false;
+  if(!state.source||next.doc!==state.source.doc||next.layer!==state.source.layer||next.canvasWidth!==state.source.canvasWidth||next.canvasHeight!==state.source.canvasHeight)state.mode="hd";
   state.source=next;state.image="";message("");
   // Do not queue a second modal until the first preview has released Photoshop.
   preview=preview.then(async()=>{
@@ -56,7 +56,7 @@ async function generate(resume){
     else {
       s=state.source;
       ps.check(s);
-      job=api.planFor(s,state.scale,state.creativity,state.canvas);
+      job=api.planFor(s,state.scale,state.creativity,state.mode);
       if(job.blocked)throw Error(job.blocked);
       message("Preparing "+job.x+" × "+job.y+"…");
       preparing=true;
@@ -103,7 +103,7 @@ async function menu(id){
   }catch(e){message(e.message);}
 }
 function deactivate(){
-  if(ui)ui.field.value="";
+  if(ui){ui.field.value="";if(ui.resetSettings)ui.resetSettings();}
   if(active)action.removeNotificationListener(events,changed);
   active=false;revision++;
   if(timer)clearTimeout(timer);

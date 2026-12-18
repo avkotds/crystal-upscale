@@ -6,7 +6,7 @@ function load(name,deps){
   const code=fs.readFileSync(require.resolve("../plugin/"+name+".js"),"utf8");
   vm.runInNewContext(code,{module:mod,require:id=>{
     assert.ok(id in deps,"Unexpected import "+id);return deps[id];
-  },setTimeout,clearTimeout,Uint8Array},{filename:name+".js"});
+  },setTimeout,clearTimeout,Uint8Array,document:{createElement:()=>new Element()}},{filename:name+".js"});
   return mod.exports;
 }
 function photoshop(fail){
@@ -92,4 +92,130 @@ test("local failure shows actionable feedback and never starts a prediction",asy
   const f=panelFixture();f.release();f.ps.prepare=async()=>{throw Error("Deselect the marquee.");};
   await f.actions.generate();assert.equal(f.counts.run,0);
   assert.match(f.state.message,/Nothing uploaded.*Deselect/);assert.equal(f.state.busy,false);
+});
+
+const {png}=require("./synthetic.js");
+class Element extends EventTarget{
+  constructor(){super();this.style={};this.attributes={};this.children=[];}
+  setAttribute(k,v){this.attributes[k]=v;}
+  getAttribute(k){return this.attributes[k];}
+  appendChild(el){this.children.push(el);}
+  click(){this.dispatchEvent(new Event("click"));}
+}
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+function offCanvas(failure){
+  const layer={id:12,name:"Sample",kind:"smartObject",visible:true,bounds:{left:-4,top:1,right:1923,bottom:1079}};
+  const doc={id:10,activeLayers:[layer],mode:"RGBColorMode",bitsPerChannel:"bitDepth8",width:1920,height:1080,activeHistoryState:{id:7}};
+  const app={documents:[doc],activeDocument:doc};
+  const stateLog={calls:[],sent:[],placed:[],posted:[],resizes:[]};
+  let panel,ui,state,scratch,payload;
+  const action={addNotificationListener(){},removeNotificationListener(){},async batchPlay([cmd]){
+    stateLog.calls.push(cmd._obj);
+    if(cmd._obj==="make"){
+      scratch=app.activeDocument={id:13,width:1920,height:1080,layers:[{bounds:{...layer.bounds}}],
+        async revealAll(){
+          assert.equal(app.activeDocument,this);
+          if(failure==="hidden")return;
+          this.width=1927;this.layers[0].bounds={left:0,top:1,right:1927,bottom:1079};
+        },
+        async crop(b){
+          this.width=b.right-b.left;this.height=b.bottom-b.top;
+          this.layers[0].bounds={left:0,top:0,right:this.width,bottom:this.height};
+        },
+        async resizeImage(x,y){stateLog.resizes.push([x,y]);this.width=x;this.height=y;}
+      };
+      if(failure==="clipped")scratch.layers[0].bounds.left=0;
+    }
+    if(cmd._obj==="save")payload=png(scratch.width+(failure==="wrongSize"?1:0),scratch.height);
+    return [{}];
+  }};
+  const core={async executeAsModal(fn){
+    try{return await fn({hostControl:{registerAutoCloseDocument:async()=>{}}});}
+    finally{app.activeDocument=doc;}
+  }};
+  const imaging={getPixels:async()=>({imageData:{width:scratch.width,height:scratch.height,components:3,dispose(){}},sourceBounds:{left:0,top:0}})};
+  const localFileSystem={getTemporaryFolder:async()=>({createFile:async()=>({read:async()=>payload,delete:async()=>{}})}),createSessionToken:()=>"sandbox"};
+  const uxp={entrypoints:{setup:api=>{panel=api.panels.crystal;}},storage:{localFileSystem,formats:{},secureStorage:{getItem:async()=>Buffer.from("test-dummy")}}};
+  const photoshop={core,app,action,imaging};
+  const ps=load("photoshop",{photoshop,uxp,"./crystal.js":api});
+  const request=async(url,opt)=>{
+    const ok=data=>({ok:true,json:async()=>data});
+    if(url.endsWith("/files")){
+      const body=Buffer.from(opt.body),start=body.indexOf(Buffer.from("89504e470d0a1a0a","hex"));
+      stateLog.sent.push([body.readUInt32BE(start+16),body.readUInt32BE(start+20),body.includes(Buffer.from(payload))]);
+      return ok({id:"f",urls:{get:"https://api.replicate.com/v1/files/f"}});
+    }
+    if(url.endsWith("/predictions")){
+      stateLog.posted.push(JSON.parse(opt.body).input);
+      return ok({status:"succeeded",id:"p",output:"https://replicate.delivery/sample.png"});
+    }
+    if(url.endsWith("sample.png"))return {ok:true,arrayBuffer:async()=>png(scratch.width*2,scratch.height*2)};
+    if(opt.method==="DELETE")return {ok:true,status:204};
+    throw Error("Unexpected request");
+  };
+  const settings=require("../plugin/settings.js");
+  const view=load("panel",{"./settings.js":settings,"./crystal.js":api});
+  load("index",{photoshop,uxp,"./settings.js":settings,"./panel.js":{mount(root,s,a){state=s;return ui=view.mount(root,s,a);}},
+    "./crystal.js":{...api,run:args=>api.run({...args,request})},
+    "./photoshop.js":{...ps,preview:async()=>"",stage:async bytes=>({bytes,file:{delete:async()=>{}}}),
+      place:async(s,j,file)=>{api.inspectPNG(file.bytes,j.width,j.height);stateLog.placed.push([s.left,s.top,j.width,j.height,j.cost]);}}});
+  const root=new Element();panel.create(root);panel.show(root);
+  return {ui,panel,state,stateLog,layer};
+}
+test("Generate uses the full oversized Smart Object for HD and FHD while original canvas protects off-canvas pixels",async()=>{
+  const {ui,panel,state,stateLog,layer}=offCanvas();
+  await flush();
+  assert.equal(ui.sent.textContent,"HD 1280×716");
+  for(const [mode,display,cost] of [["hd","2560×1432","≈$0.05"],["fhd","3840×2148","≈$0.10"]]){
+    assert.equal(state.mode,mode);assert.equal(ui.output.textContent,display);assert.equal(ui.price.textContent,cost);
+    ui.go.click();await flush();assert.match(state.message,/PNG embedded/);ui.sent.click();
+  }
+  assert.equal(state.mode,"canvas");assert.ok(ui.go.disabled);
+  assert.match(ui.warning.textContent,/twice for Full HD/);
+  ui.go.click();await flush();
+  ui.sent.click();ui.sent.click();assert.equal(state.mode,"fhd");assert.equal(ui.go.disabled,false);
+  assert.deepEqual(stateLog.resizes,[[1280,716],[1920,1074]]);
+  assert.deepEqual(stateLog.sent,[[1280,716,true],[1920,1074,true]]);
+  assert.deepEqual(stateLog.placed,[[-4,1,2560,1432,"$0.05"],[-4,1,3840,2148,"$0.10"]]);
+  assert.equal(stateLog.posted.length,2);
+  for(const payload of stateLog.posted)assert.deepEqual([payload.scale_factor,payload.creativity,payload.output_format],[2,8,"png"]);
+  assert.deepEqual(layer.bounds,{left:-4,top:1,right:1923,bottom:1079});
+  layer.id=15;panel.hide();panel.show();await flush();
+  assert.equal(state.mode,"hd");panel.destroy();
+});
+for(const problem of ["clipped","hidden","wrongSize"])test("off-canvas preparation blocks "+problem+" before upload",async()=>{
+  const {ui,stateLog,state,panel}=offCanvas(problem);
+  await flush();ui.sent.click();ui.go.click();await flush();
+  assert.match(state.message,/Nothing uploaded/);
+  assert.deepEqual(stateLog.sent,[]);panel.destroy();
+});
+
+test("Save stays below the masked field and only confirms a matching read, including after reopening",async()=>{
+  const settings=require("../plugin/settings.js");
+  const panel=load("panel",{"./settings.js":settings,"./crystal.js":api});
+  let persisted,mode="wrong";
+  const secure={getItem:async()=>persisted,removeItem:async()=>{persisted=undefined;},
+    async setItem(_,v){
+      if(mode==="fail")throw Error("sensitive storage detail");
+      persisted=Buffer.from(mode==="wrong"?"wrong":v);
+    }};
+  const root=new Element();
+  const ui=panel.mount(root,{scale:2,creativity:8},{settings:settings.createSettings(secure,{})});
+  const edit=v=>{ui.field.value=v;ui.field.dispatchEvent(new Event("input"));};
+  ui.gear.click();await flush();
+  const entry=ui.settings.children.find(e=>e.children.includes(ui.field));
+  assert.equal(entry.style.flexDirection,"column");
+  assert.equal(entry.children[1],ui.save);assert.equal(ui.field.getAttribute("type"),"password");
+  assert.ok(ui.save.disabled);edit("sample-dummy");ui.save.click();await flush();
+  assert.equal(ui.savedLabel.style.display,"none");assert.match(ui.feedback.textContent,/Could not confirm/);
+  mode="ok";ui.save.click();await flush();
+  assert.equal(ui.field.value,"");assert.equal(ui.savedLabel.style.display,"flex");
+  ui.done.click();ui.gear.click();await flush();
+  assert.equal(ui.savedLabel.style.display,"flex");assert.equal(ui.save.style.display,"none");
+  mode="fail";edit("replacement-dummy");ui.save.click();await flush();
+  assert.equal(ui.feedback.textContent,"Secure storage unavailable. Token not saved.");
+  assert.equal(ui.savedLabel.style.display,"none");assert.equal(ui.save.disabled,false);
+  assert.equal(persisted.toString(),"sample-dummy");
+  ui.more.click();ui.forget.click();await flush();
+  assert.equal(persisted,undefined);assert.equal(ui.savedLabel.style.display,"none");
 });

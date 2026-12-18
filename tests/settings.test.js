@@ -46,3 +46,14 @@ test("Billing only opens the fixed Replicate account page and never reads a key"
  let url;const actions=createSettings({getItem:()=>assert.fail("Unexpected credential access")},{openExternal:async v=>{url=v;}},()=>assert.fail("Unexpected HTTP request"));
  assert.equal(await actions.billing(),"");assert.equal(url,"https://replicate.com/account/billing");
 });
+test("a write requires matching confirmation and failures never expose storage details",async()=>{
+ const value="sample-dummy";
+ for(const failure of ["write","read","mismatch"]){
+   const secure={
+     async setItem(){if(failure==="write")throw Error(value);},
+     async getItem(){if(failure==="read")throw Error(value);return Buffer.from("old-dummy");}
+   };
+   const expected=failure==="write"?"Secure storage unavailable. Token not saved.":"Could not confirm save. Try again.";
+   await assert.rejects(createSettings(secure,{}).save(value),{message:expected});
+ }
+});

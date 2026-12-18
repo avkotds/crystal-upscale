@@ -67,9 +67,9 @@ function opacity(snapshot){
   return clear?{alpha,width,height,left:0,top:0}:null;
 }
 function checkJob(s,job){
-  const planned=planFor(s,job.scale,job.creativity,job.canvas);
+  const planned=planFor(s,job.scale,job.creativity,job.mode);
   if(planned.blocked)throw Error(planned.blocked);
-  if(["width","height","x","y","cost"].some(k=>planned[k]!==job[k]))throw Error("Size or price changed. Check the preview.");
+  if(["width","height","x","y","pixels","cost","canvas"].some(k=>planned[k]!==job[k]))throw Error("Size or price changed. Check the preview.");
 }
 async function prepare(s,job){
   checkJob(s,job);
@@ -95,9 +95,26 @@ async function prepare(s,job){
         if(scratch.width!==job.x||scratch.height!==job.y||b.left!==s.left||b.top!==s.top||
           b.right!==s.left+s.width||b.bottom!==s.top+s.height)throw Error("Canvas registration changed. Upload stopped.");
       }else{
-        if(s.left!==0||s.top!==0||scratch.width!==s.width||scratch.height!==s.height)
-          await scratch.crop({left:s.left,top:s.top,right:s.left+s.width,bottom:s.top+s.height});
-        if(scratch.width!==s.width||scratch.height!==s.height) throw Error("Layer bounds changed. Upload stopped.");
+        // A placed layer can extend beyond the document. Work only on the
+        // isolated duplicate and trim empty space after exposing all pixels.
+        const bounds=()=>{
+          const {left,top,right,bottom}=scratch.layers[0].bounds;
+          if(right-left!==s.width||bottom-top!==s.height)
+            throw Error("Could not preserve the whole layer. Upload stopped.");
+          return {left,top,right,bottom};
+        };
+        const outside=b=>b.left<0||b.top<0||b.right>scratch.width||b.bottom>scratch.height;
+        let b=bounds();
+        if(outside(b)){
+          await scratch.revealAll();
+          b=bounds();
+          if(outside(b))throw Error("Off-canvas pixels unavailable. Upload stopped.");
+        }
+        if(b.left!==0||b.top!==0||scratch.width!==s.width||scratch.height!==s.height)
+          await scratch.crop(b);
+        const framed=bounds();
+        if(framed.left!==0||framed.top!==0||scratch.width!==s.width||scratch.height!==s.height)
+          throw Error("Layer bounds changed. Upload stopped.");
       }
       const mask=await captureMask(scratch);
       if(!job.canvas&&(scratch.width!==job.x||scratch.height!==job.y)) await scratch.resizeImage(job.x,job.y);

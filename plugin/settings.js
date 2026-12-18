@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="0.4.6";
+const VERSION="0.4.7";
 const REPO="avkotds/crystal-upscale";
 const RELEASES="https://github.com/"+REPO+"/releases";
 const KEY="crystal.replicate";
@@ -20,13 +20,16 @@ async function timed(request,url,options){
 function createSettings(secure,shell,request=fetch){
   async function read(){
     const bytes=await secure.getItem(KEY);
-    return bytes?String.fromCharCode(...bytes):"";
+    return bytes?String.fromCharCode(...new Uint8Array(bytes)):"";
   }
   async function save(value){
     value=value.trim();
     if(!/^[a-zA-Z0-9_-]{8,256}$/.test(value))throw Error("Enter a valid token.");
     try{await secure.setItem(KEY,value);}
     catch(_){throw Error("Secure storage unavailable. Token not saved.");}
+    let confirmed=false;
+    try{confirmed=(await read())===value;}catch(_){/* Never surface storage error details. */}
+    if(!confirmed)throw Error("Could not confirm save. Try again.");
     return "Token saved on this device.";
   }
   async function forget(){

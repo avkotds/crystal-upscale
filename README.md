@@ -8,18 +8,18 @@ Upscale one layer with [Crystal Upscaler on Replicate](https://replicate.com/phi
 
 1. Install Adobe Creative Cloud Desktop and Photoshop 25 or newer. Windows with Photoshop 28.0.1 is the tested configuration. macOS and earlier Photoshop releases are unverified.
 2. Open the [latest release](https://github.com/avkotds/crystal-upscale/releases/latest). Download the **.ccx** installer and **SHA256SUMS.txt**. The automatically generated source archives are for developers.
-3. Compare the installer’s SHA-256 with the checksum. For example, run the following in PowerShell from your download folder for version 0.4.6.
+3. Compare the installer’s SHA-256 with the checksum. For example, run the following in PowerShell from your download folder for version 0.4.7.
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\Crystal-Upscale-0.4.6.ccx
+   Get-FileHash -Algorithm SHA256 .\Crystal-Upscale-0.4.7.ccx
    ```
 4. Double-click the CCX. Review the independent developer notice and permissions in Creative Cloud, then confirm installation. [Adobe’s installation guide](https://developer.adobe.com/uxp/guides/how-to/distribution/independent-distribution/) explains this distribution method.
-5. Open **Plugins → Crystal Upscale** in Photoshop. In the gear menu, paste your own [Replicate API token](https://replicate.com/account/api-tokens) and select **Save**. The three-dot menu lets you verify or forget the stored token. Verification checks authentication only.
+5. Open **Plugins → Crystal Upscale** in Photoshop. In the gear menu, paste your own [Replicate API token](https://replicate.com/account/api-tokens) and select **Save** below the field. **Token saved** appears after a matching read from secure storage and returns when you reopen Settings. Type a replacement to bring back Save. The three-dot menu lets you verify or forget the stored token. Verification checks authentication only.
 
 ## Generate
 
 1. Select one visible, unclipped pixel layer or Smart Object in an 8-bit or 16-bit RGB document. Clear any selection marquee. The panel shows the source name, thumbnail and size.
-2. Review the blue upload size, predicted output dimensions and estimated USD price. The default caps the longer edge at 1280 pixels, preserves aspect ratio and never enlarges smaller inputs. Click the size to switch to the original document canvas. This sends the selected layer in its canvas position, with transparent space around it. Click again to return to the cap.
+2. Review the blue upload size, predicted output dimensions and estimated USD price. Click the blue size to cycle through **HD** (default, 1280 px), **FHD** (Full HD, 1920 px) and **OG** (original document canvas). Both HD modes cap the longer edge of the selected layer, keep its proportions and never enlarge a smaller input. OG sends the selected layer in its canvas position, with transparent space around it. Changing the size never starts a job.
 3. Choose **Scale** (2×, 3× or 4×) and **Creativity** (0–10, default 8). Higher creativity can invent details or change faces and lettering. Check the output carefully.
 4. **Generate uploads the rendered layer to Replicate and may incur a charge.** Only send content you have permission to share. Keep the document and selection unchanged while the job runs.
 
@@ -36,7 +36,7 @@ Prices use the model’s [output-pixel tiers](https://replicate.com/philz1337x/c
 
 The plugin requests PNG, validates its signature, chunks, checksums and dimensions, then places the original download without re-encoding. The small JPEG panel thumbnail stays local. The external model can alter colors, opacity and fine details. A separate Photoshop layer mask helps preserve the original transparency when needed.
 
-The plugin limits sources to 36 megapixels and 16,384 pixels per side, and outputs to 36 megapixels and 8,192 pixels per side. The input PNG limit is 80 MiB. Original canvas mode rejects layers extending outside the canvas. If a cap is exceeded, choose a smaller scale or return to the default size.
+The plugin limits sources to 36 megapixels and 16,384 pixels per side, and outputs to 36 megapixels and 8,192 pixels per side. The input PNG limit is 80 MiB. Original canvas mode blocks layers extending beyond the document to avoid clipping. Tap the blue size once for HD or twice for Full HD to use the whole layer. If a cap is exceeded, choose a smaller scale or return to the default size.
 
 ### Recover a job
 
@@ -56,9 +56,9 @@ The plugin sends the PNG, which may include image metadata, and prediction setti
 
 ## Verification and development
 
-Windows verification used Creative Cloud’s [Unified Plugin Installer Agent](https://helpx.adobe.com/creative-cloud/apps/integration-with-other-apps/manage-plugins/install-plugins-using-upia-tool.html) for a fresh installation and a same-ID upgrade from 0.4.5 to 0.4.6. An isolated offline test verified dummy-key retention across the upgrade and a normal Photoshop restart.
+Windows verification for 0.4.6 used Creative Cloud’s [Unified Plugin Installer Agent](https://helpx.adobe.com/creative-cloud/apps/integration-with-other-apps/manage-plugins/install-plugins-using-upia-tool.html) for a fresh installation and a same-ID upgrade from 0.4.5 to 0.4.6. An isolated offline test verified dummy-key retention across the upgrade and a normal Photoshop restart.
 
-A separate instrumented Developer Tools run used the same plugin JavaScript and a programmatic click on the native Generate button. One real 2× prediction with Creativity 8 sent a synthetic 1280 × 720 PNG and returned a 2560 × 1440 PNG. Photoshop’s exported Smart Object contents were byte-identical to the download. The original layer’s pixel hash was unchanged.
+A separate instrumented 0.4.6 Developer Tools run used the same plugin JavaScript and a programmatic click on the native Generate button. One real 2× prediction with Creativity 8 sent a synthetic 1280 × 720 PNG and returned a 2560 × 1440 PNG. Photoshop’s exported Smart Object contents were byte-identical to the download. The original layer’s pixel hash was unchanged.
 
 Run `npm test` with Node.js 22.15+ for the offline suite. It requires no npm dependencies or account. For development, load `plugin/manifest.json` in Adobe UXP Developer Tools on a separate test profile. Package the `plugin` folder with Adobe’s Package command. Keep test files and credentials outside it.
 
