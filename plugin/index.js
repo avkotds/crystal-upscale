@@ -125,5 +125,5 @@ entrypoints.setup({panels:{crystal:{
   create(node){root=node;mount();},
   show(node){if(!root){root=node;mount();}if(!active)action.addNotificationListener(events,changed);active=true;refresh(true);},
   hide:deactivate,
-  destroy(){deactivate();root=ui=null;}
+  destroy(){deactivate();if(ui&&ui.dispose)ui.dispose();root=ui=null;}
 }}});

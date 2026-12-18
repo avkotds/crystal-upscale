@@ -256,3 +256,25 @@ test("Empty canvas intersection stops before upload",async()=>{
   await flush();await panel.invokeMenu("canvas");ui.go.click();await flush();
   assert.match(state.message,/No visible pixels/);assert.deepEqual(stateLog.sent,[]);panel.destroy();
 });
+
+test("Long layer names end in an ellipsis without renaming the source or moving the gear",()=>{
+  const panel=load("panel",{"./settings.js":require("../plugin/settings.js"),"./crystal.js":api});
+  const full="Layer 1 copy • Crystal 2560×1440";
+  const state={source:{width:1600,height:900,canvasWidth:1600,canvasHeight:900,left:0,top:0,name:full},
+    mode:"hd",scale:2,creativity:8};
+  const ui=panel.mount(new Element(),state,{});
+  assert.ok(ui.name.textContent.endsWith("…"));
+  assert.equal(state.source.name,full);assert.equal(ui.name.title,full);
+  assert.equal(ui.name.getAttribute("aria-label"),full);
+  assert.equal(ui.gear.style.width,"30px");
+  const row=ui.box.children[0].children[1].children[0];
+  let available=100;
+  row.getBoundingClientRect=()=>({width:available});
+  ui.name.getBoundingClientRect=()=>({width:Array.from(ui.name.textContent).length*7});
+  ui.update();
+  assert.ok(ui.name.textContent.endsWith("…")&&ui.name.getBoundingClientRect().width<=available);
+  available=500;ui.update();assert.equal(ui.name.textContent,full);
+  available=90;ui.update();assert.ok(ui.name.textContent.endsWith("…"));
+  state.source.name="Sky";ui.update();assert.equal(ui.name.textContent,"Sky");
+  assert.equal(ui.name.title,"Sky");ui.dispose();
+});

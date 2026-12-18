@@ -28,8 +28,53 @@ function mount(root,state,actions){
   const top=node(box,"div",{...row,borderRadius:"4px",backgroundColor:"rgba(56,142,255,0.13)",borderLeft:"3px solid #509cff",padding:"5px 6px"});
   const frame=node(top,"div",{...row,justifyContent:"center",backgroundColor:"#222222",borderRadius:"2px",width:"40px",height:"32px",overflow:"hidden"});
   const img=node(frame,"img",{width:"100%",height:"100%",objectFit:"contain"});
-  const details=node(top,"div",{...col,...flex,margin:"0px 5px 0px 8px"});
-  const name=text(details,"",{...label,whiteSpace:"nowrap",textOverflow:"ellipsis",overflow:"hidden"});
+  const details=node(top,"div",{...col,...flex,width:"0px",overflow:"hidden",margin:"0px 6px 0px 8px"});
+  const nameRow=node(details,"div",{...row,width:"100%",overflow:"hidden"});
+  const name=text(nameRow,"",{...label,flexShrink:0,whiteSpace:"nowrap"});
+  // Spectrum can clip sp-body text without painting the CSS ellipsis.
+  // Measure the label in its own row so it can never expand into Settings.
+  let lastName="",lastWidth=-1;
+  function fitName(){
+    const full=state.source?String(state.source.name||""):"Select a layer";
+    const labelText=full.replace(/[\r\n\t]+/g," ");
+    const width=el=>el.getBoundingClientRect?el.getBoundingClientRect().width:0;
+    const room=Math.floor(width(nameRow));
+    if(full===lastName&&room===lastWidth)return;
+    lastName=full;lastWidth=room;
+    name.title=full;name.setAttribute("aria-label",full);
+    const limit=room>0?room-2:104;
+    function fits(value){
+      name.textContent=value;
+      const measured=room>0?width(name):0;
+      if(measured>0)return measured<=limit;
+      // A hidden or freshly mounted UXP panel can have no layout yet.
+      let estimate=0;
+      for(const ch of value)estimate+=/[ilI.,' ]/.test(ch)?4:/[MW@…]|[^\x00-\x7f]/.test(ch)?13:8;
+      return estimate<=limit;
+    }
+    if(fits(labelText))return;
+    const parts=typeof Intl!=="undefined"&&Intl.Segmenter?
+      Array.from(new Intl.Segmenter(undefined,{granularity:"grapheme"}).segment(labelText),p=>p.segment):
+      Array.from(labelText);
+    const shorten=n=>parts.slice(0,n).join("").trimEnd()+"…";
+    let lo=0,hi=parts.length-1;
+    while(lo<hi){
+      const mid=Math.ceil((lo+hi)/2);
+      if(fits(shorten(mid)))lo=mid;else hi=mid-1;
+    }
+    name.textContent=shorten(lo);
+  }
+  let observer;
+  if(typeof ResizeObserver==="function"){
+    observer=new ResizeObserver(fitName);
+    observer.observe(nameRow);
+  }else if(typeof window!=="undefined"&&window.addEventListener){
+    window.addEventListener("resize",fitName);
+  }
+  function dispose(){
+    if(observer)observer.disconnect();
+    else if(typeof window!=="undefined"&&window.removeEventListener)window.removeEventListener("resize",fitName);
+  }
   const dims=text(details,"",mute);
   const gear=headerAction(top,"30px","transparent",()=>toggle(true));
   Object.assign(gear.style,{height:"30px",borderRadius:"5px"});
@@ -252,7 +297,7 @@ function mount(root,state,actions){
         if(epoch===current){checking=false;saved(false);}
       });
       focusOn(actions.demo?done:field);
-    }else focusOn(gear);
+    }else{fitName();focusOn(gear);}
   }
   settings.addEventListener("keydown",e=>{
     if(!visible)return;
@@ -263,7 +308,7 @@ function mount(root,state,actions){
   });
   function update(){
     const s=state.source;
-    name.textContent=s?s.name:"Select a layer";name.title=name.textContent;
+    fitName();
     dims.textContent=s?s.width+" × "+s.height:"";
     if(state.image&&img.getAttribute("src")!==state.image)img.setAttribute("src",state.image);
     img.style.display=state.image?"flex":"none";
@@ -297,6 +342,6 @@ function mount(root,state,actions){
   }
   update();
   function resetSettings(){field.value="";reveal(false);saveState();if(!waiting){visible=false;epoch++;checking=false;settings.style.display="none";box.style.display="flex";}}
-  return {resetSettings,update,go,scale,slider,box,gear,cog,toggle,settings,field,done,save,savedLabel,verify,forget,check,billing,feedback,sent,output,price,more,secondary,warning,version,icon,dots};
+  return {dispose,name,resetSettings,update,go,scale,slider,box,gear,cog,toggle,settings,field,done,save,savedLabel,verify,forget,check,billing,feedback,sent,output,price,more,secondary,warning,version,icon,dots};
 }
 module.exports={mount};
