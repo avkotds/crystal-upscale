@@ -67,7 +67,7 @@ function mount(root,state,actions){
   const warning=text(box,"",{...mute,marginTop:"4px"});
   warning.setAttribute("role","status");warning.setAttribute("aria-live","polite");
   function control(title,min,max,current,suffix,key){
-    const line=node(box,"div",{...row,marginTop:key==="scale"?"6px":"3px"});
+    const line=node(box,"div",{...row,marginTop:key==="scale"?"3px":"0px"});
     text(line,title,{width:"56px",fontSize:"12px"});
     const slider=node(line,"sp-slider",{...flex,width:"54px",margin:"0px 8px"});
     for(const [attr,v] of Object.entries({min,max,step:1,value:current,"aria-label":title})) slider.setAttribute(attr,String(v));
@@ -83,7 +83,7 @@ function mount(root,state,actions){
   }
   const scale=control("Scale",2,4,state.scale,"×","scale");
   const slider=control("Creativity",0,10,state.creativity,"","creativity");
-  const go=button(box,"Generate",()=>{if(!state.busy&&state.source&&!go.disabled)actions.generate();},{width:"100%",marginTop:"12px"},"cta");
+  const go=button(box,"Generate",()=>{if(!state.busy&&state.source&&!go.disabled)actions.generate();},{width:"100%",marginTop:"4px"},"cta");
   const status=text(box,"",{...mute,textAlign:"center",marginTop:"7px"});
   // A fixed spacer keeps the bottom inset visible at the end of a scrolling dock.
   node(box,"div",{height:"10px",flexShrink:0}).setAttribute("aria-hidden","true");
@@ -236,7 +236,7 @@ function mount(root,state,actions){
   });
   const feedback=text(settings,"",{fontSize:"11px",marginTop:"5px"});
   feedback.setAttribute("aria-live","polite");
-  const footer=node(settings,"div",{...row,justifyContent:"center",marginTop:"12px",marginBottom:"10px"});
+  const footer=node(settings,"div",{...row,justifyContent:"center",marginTop:"12px"});
   const billing=link(footer,"Billing ↗",()=>perform(()=>{reveal(false);return actions.settings.billing();}));
   function toggle(opening){
     if(state.busy||waiting)return;

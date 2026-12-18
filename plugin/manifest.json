@@ -40,15 +40,15 @@
       },
       "minimumSize": {
         "width": 240,
-        "height": 238
+        "height": 222
       },
       "preferredDockedSize": {
         "width": 280,
-        "height": 270
+        "height": 254
       },
       "preferredFloatingSize": {
         "width": 298,
-        "height": 276
+        "height": 260
       },
       "icons": [
         {
