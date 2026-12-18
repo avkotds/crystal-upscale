@@ -53,8 +53,22 @@ function planFor(s,scale,creativity,mode="hd"){
   job.blocked=sizeIssue(job);
   const spanX=Math.max(cw,s.left+s.width)-Math.min(0,s.left);
   const spanY=Math.max(ch,s.top+s.height)-Math.min(0,s.top);
-  if(canvas&&(spanX>cw||spanY>ch))
-    job.blocked="Layer exceeds the canvas. Kept the whole layer.";
+  if(canvas&&(spanX>cw||spanY>ch)){
+    const right=s.left+s.width,bottom=s.top+s.height;
+    if(right<=0||bottom<=0||s.left>=cw||s.top>=ch){
+      job.blocked="This layer is entirely outside the canvas. Tap the size to use the whole layer.";
+    }else{
+      const cuts=[[-s.left,"left"],[right-cw,"right"],[-s.top,"top"],[bottom-ch,"bottom"]]
+        .filter(([n])=>n>0).map(([n,side])=>n+" px on the "+side);
+      const reasons=[];
+      if(s.width>cw)reasons.push((s.width-cw)+" px wider");
+      if(s.height>ch)reasons.push((s.height-ch)+" px taller");
+      const reason=reasons.length?"Your layer is "+reasons.join(" and ")+" than the canvas.":
+        "Part of your layer is outside the canvas.";
+      const last=cuts.pop();
+      job.cropWarning=reason+" The upload will crop "+(cuts.length?cuts.join(", ")+" and ":"")+last+".";
+    }
+  }
   if(!canvas&&(Math.max(spanX,spanY)>16384||spanX*spanY>36000000))
     job.blocked="Layer is too far outside the canvas to prepare safely.";
   if(Math.max(cw,ch,job.frameWidth,job.frameHeight)>16384||Math.max(cw*ch,job.frameWidth*job.frameHeight)>36000000)

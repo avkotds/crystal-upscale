@@ -147,7 +147,9 @@ function offCanvas(failure){
     try{return await fn({hostControl:{registerAutoCloseDocument:async()=>{}}});}
     finally{app.activeDocument=doc;}
   }};
-  const imaging={getPixels:async()=>({imageData:{width:1927,height:1078,components:3,dispose(){}},sourceBounds:{left:0,top:3}})};
+  const imaging={getPixels:async()=>scratch.width===1920?
+    {imageData:{width:1920,height:1078,components:failure==="empty"?4:3,dispose(){},getData:()=>new Uint8Array(1920*1078*4)},sourceBounds:{left:0,top:1}}:
+    {imageData:{width:1927,height:1078,components:3,dispose(){}},sourceBounds:{left:0,top:3}}};
   const localFileSystem={getTemporaryFolder:async()=>({createFile:async()=>({read:async()=>payload,delete:async()=>{}})}),createSessionToken:()=>"sandbox"};
   const uxp={entrypoints:{setup:api=>{panel=api.panels.crystal;}},storage:{localFileSystem,formats:{},secureStorage:{getItem:async()=>Buffer.from("test-dummy")}}};
   const photoshop={core,app,action,imaging};
@@ -176,7 +178,7 @@ function offCanvas(failure){
   const root=new Element();panel.create(root);panel.show(root);
   return {ui,panel,state,stateLog,layer};
 }
-test("Generate uses the full oversized Smart Object for HD and FHD while original canvas protects off-canvas pixels",async()=>{
+test("Generate uses the full oversized Smart Object for HD and FHD and only Canvas warns about cropping",async()=>{
   const {ui,panel,state,stateLog,layer}=offCanvas();
   await flush();
   assert.equal(ui.sent.textContent,"HD 1280×720");
@@ -186,7 +188,9 @@ test("Generate uses the full oversized Smart Object for HD and FHD while origina
   }
   assert.equal(state.mode,"hd");assert.equal(ui.go.disabled,false);
   assert.equal(ui.warning.textContent,"");
-  await panel.invokeMenu("canvas");assert.equal(state.mode,"hd");
+  await panel.invokeMenu("canvas");assert.equal(state.mode,"canvas");
+  assert.match(ui.warning.textContent,/7 px wider/);assert.equal(ui.go.disabled,false);
+  ui.sent.click();assert.equal(state.mode,"hd");assert.equal(ui.warning.textContent,"");
   ui.sent.click();assert.equal(state.mode,"fhd");assert.equal(ui.go.disabled,false);
   assert.deepEqual(stateLog.resizes,[[1280,720],[1920,1080]]);
   assert.deepEqual(stateLog.sent,[[1280,720,true],[1920,1080,true]]);
@@ -235,4 +239,20 @@ test("Save stays below the masked field and only confirms a matching read, inclu
   assert.equal(persisted.toString(),"sample-dummy");
   ui.more.click();ui.forget.click();await flush();
   assert.equal(persisted,undefined);assert.equal(ui.savedLabel.style.display,"none");
+});
+
+test("Canvas warns before Generate, crops only the upload, and leaves the source intact",async()=>{
+  const {ui,panel,state,stateLog,layer}=offCanvas();
+  await flush();await panel.invokeMenu("canvas");
+  assert.equal(ui.price.textContent,"≈$0.10");assert.equal(ui.go.disabled,false);
+  assert.equal(stateLog.posted.length,0);assert.match(ui.warning.textContent,/4 px on the left and 3 px on the right/);
+  ui.go.click();await flush();assert.match(state.message,/PNG embedded/);
+  assert.deepEqual(stateLog.sent,[[1920,1080,true]]);assert.deepEqual(stateLog.resizes,[]);
+  assert.equal(stateLog.posted.length,1);assert.deepEqual(layer.bounds,{left:-4,top:1,right:1923,bottom:1079});
+  panel.destroy();
+});
+test("Empty canvas intersection stops before upload",async()=>{
+  const {ui,panel,state,stateLog}=offCanvas("empty");
+  await flush();await panel.invokeMenu("canvas");ui.go.click();await flush();
+  assert.match(state.message,/No visible pixels/);assert.deepEqual(stateLog.sent,[]);panel.destroy();
 });

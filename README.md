@@ -8,10 +8,10 @@ Upscale one layer with [Crystal Upscaler on Replicate](https://replicate.com/phi
 
 1. Install Adobe Creative Cloud Desktop and Photoshop 25 or newer. Windows with Photoshop 28.0.1 is the tested configuration. macOS and earlier Photoshop releases are unverified.
 2. Open the [latest release](https://github.com/avkotds/crystal-upscale/releases/latest). Download the **.ccx** installer and **SHA256SUMS.txt**. The automatically generated source archives are for developers.
-3. Compare the installer’s SHA-256 with the checksum. For example, run the following in PowerShell from your download folder for version 0.4.9.
+3. Compare the installer’s SHA-256 with the checksum. For example, run the following in PowerShell from your download folder for version 0.4.10.
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\Crystal-Upscale-0.4.9.ccx
+   Get-FileHash -Algorithm SHA256 .\Crystal-Upscale-0.4.10.ccx
    ```
 4. Double-click the CCX. Review the independent developer notice and permissions in Creative Cloud, then confirm installation. [Adobe’s installation guide](https://developer.adobe.com/uxp/guides/how-to/distribution/independent-distribution/) explains this distribution method.
 5. Open **Plugins → Crystal Upscale** in Photoshop. In the gear menu, paste your own [Replicate API token](https://replicate.com/account/api-tokens) and select **Save** below the field. **Token saved** appears after a matching read from secure storage and returns when you reopen Settings. Type a replacement to bring back Save. Use **×** to close Settings. The centered **Version** button checks for updates. The three-dot menu on the right lets you verify or forget the stored token. Verification checks authentication only.
@@ -32,7 +32,7 @@ Upscale one layer with [Crystal Upscaler on Replicate](https://replicate.com/phi
 
 HD uses 1280 x 720 and Full HD uses 1920 x 1080 for landscape video, reversed for portrait. When the aspect ratio is within 1% of 16:9 or 9:16 and the long side reaches at least 99% of the target, the plugin fits the entire layer into that frame. It adds transparent margins on a scratch copy if needed. For example, the 1927 x 1078 layer above gets three transparent rows on each side vertically at Full HD. Other shapes and smaller inputs retain their proportions with a 1280 or 1920 px long-side limit. The panel shows the actual dimensions instead of a video label for nonstandard sizes.
 
-For exact document dimensions, choose **Use document canvas** in the panel menu. This preserves the selected layer's position and includes transparent space around it. Only layers fully inside the canvas can use this mode. Click the blue size to return to the layer presets.
+For exact document dimensions, choose **Use document canvas** in the panel menu. The blue size then starts with **Doc**. This preserves the selected layer's position and includes transparent space around it. If part of the layer is outside the canvas, the panel shows how many pixels the upload will crop from each edge before you click Generate. The original layer stays intact. A layer entirely outside the canvas cannot be uploaded in this mode. Click the blue size to return to the layer presets.
 
 Prices use the model’s [output-pixel tiers](https://replicate.com/philz1337x/crystal-upscaler#pricing). Check current terms before generating. Replicate determines the final cost. The panel does not read your credit balance.
 
@@ -69,6 +69,8 @@ Windows verification for 0.4.6 used Creative Cloud’s [Unified Plugin Installer
 A separate instrumented 0.4.6 Developer Tools run used the same plugin JavaScript and a programmatic click on the native Generate button. One real 2× prediction with Creativity 8 sent a synthetic 1280 × 720 PNG and returned a 2560 × 1440 PNG. Photoshop’s exported Smart Object contents were byte-identical to the download. The original layer’s pixel hash was unchanged.
 
 A Windows Photoshop 28.0.1 offline test of 0.4.9 used a synthetic 1927 x 1078 Smart Object extending beyond both sides of a 1920 x 1080 document. Both 1280 x 720 and 1920 x 1080 PNGs retained the edge markers. A synthetic 3840 x 2160 response was placed as an embedded Smart Object with a separate mask. No prediction was purchased for this check.
+
+In 0.4.10, the Windows Photoshop test also verified the canvas warning against the actual PNG. For the same test layer positioned at x = -4 and y = 1, the upload omitted four columns on the left and three on the right. All remaining pixels matched the synthetic source. The test used a local response and preserved the original Smart Object.
 
 Run `npm test` with Node.js 22.15+ for the offline suite. It requires no npm dependencies or account. For development, load `plugin/manifest.json` in Adobe UXP Developer Tools on a separate test profile. Package the `plugin` folder with Adobe’s Package command. Keep test files and credentials outside it.
 

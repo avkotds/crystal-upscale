@@ -81,11 +81,11 @@ test("original uses document coordinates, normal uses layer size without enlarge
  assert.deepEqual([b.x,b.y,b.width,b.height,b.cost],[1920,1080,3840,2160,"$0.10"]);
  assert.equal(b.blocked,"");
 });
-test("4K input at 2x is valid, oversized output or off-canvas selection blocks before upload",async()=>{
+test("4K input at 2x is valid, oversized output or fully off-canvas selection blocks before upload",async()=>{
  const s={...offset,canvasWidth:3840,canvasHeight:2160};
  const valid=planFor(s,2,8,true);
  assert.equal(valid.blocked,"");assert.equal(valid.cost,"$0.80");
- for(const job of [planFor(s,3,8,true),planFor({...s,left:-2},2,8,true),planFor({...s,canvasWidth:5000},2,8,true),planFor({...s,canvasWidth:40000},2,8,false)]){
+ for(const job of [planFor(s,3,8,true),planFor({...s,left:-320},2,8,true),planFor({...s,canvasWidth:5000},2,8,true),planFor({...s,canvasWidth:40000},2,8,false)]){
    assert.ok(job.blocked);
    const mock=service();await assert.rejects(run({...mock.args,job}));assert.equal(mock.history.length,0);
  }
@@ -142,4 +142,18 @@ test("exact HD and Full HD frames preserve small overhangs and round outward on 
      assert.ok(job.frameWidth>=width&&job.frameHeight>=height);
    }
  }
+});
+
+test("Canvas explains actual crop by edge, including offset layers, without blocking partial crops",()=>{
+  const once=(fields)=>planFor({...offset,...fields},2,8,"canvas");
+  const wide=once({width:1927,height:1078,left:-4,top:1});
+  assert.equal(wide.blocked,"");assert.equal(wide.cost,"$0.10");
+  assert.equal(wide.cropWarning,"Your layer is 7 px wider than the canvas. The upload will crop 4 px on the left and 3 px on the right.");
+  assert.equal(once({left:-2}).cropWarning,"Part of your layer is outside the canvas. The upload will crop 2 px on the left.");
+  assert.equal(once({height:1081,top:0}).cropWarning,"Your layer is 1 px taller than the canvas. The upload will crop 1 px on the bottom.");
+  assert.equal(once({width:1930,height:1090,left:-4,top:-3}).cropWarning,
+    "Your layer is 10 px wider and 10 px taller than the canvas. The upload will crop 4 px on the left, 6 px on the right, 3 px on the top and 7 px on the bottom.");
+  assert.equal(once({left:0,top:0}).cropWarning,undefined);
+  for(const o of [{left:1920},{top:1080},{left:-320},{top:-180}])assert.match(once(o).blocked,/entirely outside/);
+  for(const mode of ["hd","fhd"])assert.equal(planFor({...offset,left:-4},2,8,mode).cropWarning,undefined);
 });

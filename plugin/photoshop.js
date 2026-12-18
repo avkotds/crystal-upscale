@@ -139,6 +139,7 @@ async function prepare(s,job){
     const input=await file.read(binary);
     const meta=inspectPNG(input,job.x,job.y);
     const mask=opacity(snapshot);
+    if(job.canvas&&mask&&!mask.alpha.some(a=>a>0))throw Error("No visible pixels inside the canvas.");
     if(offset){
       if(!mask)throw Error("Could not preserve transparent borders. Upload stopped.");
       mask.offset=offset;

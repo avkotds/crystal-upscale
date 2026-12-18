@@ -65,6 +65,7 @@ function mount(root,state,actions){
   const price=text(strip,"",{...label,borderLeft:"1px solid rgba(155,155,155,.5)",paddingLeft:"6px"});
   strip.setAttribute("aria-live","polite");
   const warning=text(box,"",{...mute,marginTop:"4px"});
+  warning.setAttribute("role","status");warning.setAttribute("aria-live","polite");
   function control(title,min,max,current,suffix,key){
     const line=node(box,"div",{...row,marginTop:key==="scale"?"3px":"0px"});
     text(line,title,{width:"56px",fontSize:"12px"});
@@ -270,7 +271,7 @@ function mount(root,state,actions){
     if(actions.canvasAvailable)actions.canvasAvailable(!!s&&!state.busy&&!planFor(s,state.scale,state.creativity,"canvas").blocked);
     const alternate=!!(s&&(j.canvas||j.x!==next.x||j.y!==next.y));
     const caption=j&&sizeName(j);
-    const prefix=j&&j.canvas?"Canvas ":caption==="Full HD"?"FHD ":caption==="HD"?"HD ":"";
+    const prefix=j&&j.canvas?"Doc ":caption==="Full HD"?"FHD ":caption==="HD"?"HD ":"";
     sent.textContent=j?prefix+j.x+"×"+j.y:"—";
     sent.title=!s?"Select a layer":alternate?"Switch to "+sizeName(next)+" "+next.x+"×"+next.y:"Original layer size";
     sent.setAttribute("aria-label",s?caption+" "+j.x+" × "+j.y+". "+sent.title:sent.title);
@@ -281,7 +282,7 @@ function mount(root,state,actions){
     price.textContent=j&&!j.blocked?"≈"+j.cost:"—";
     price.title="Estimated prediction cost";
     const smaller=j&&Math.max(j.width,j.height)<Math.max(s.width,s.height);
-    warning.textContent=!j?"":j.blocked||(smaller?"Output is smaller than the source.":"");
+    warning.textContent=!j?"":j.blocked||j.cropWarning||(smaller?"Output is smaller than the source.":"");
     warning.style.display=warning.textContent?"flex":"none";
     gear.setAttribute("aria-disabled",String(state.busy));
     gear.style.opacity=state.busy?"0.5":"1";
