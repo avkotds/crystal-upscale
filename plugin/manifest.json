@@ -2,7 +2,7 @@
   "manifestVersion": 5,
   "id": "com.avkotds.crystalupscale",
   "name": "Crystal Upscale",
-  "version": "0.4.10",
+  "version": "0.4.11",
   "main": "index.js",
   "host": {
     "app": "PS",
@@ -40,15 +40,15 @@
       },
       "minimumSize": {
         "width": 240,
-        "height": 212
+        "height": 238
       },
       "preferredDockedSize": {
         "width": 280,
-        "height": 244
+        "height": 270
       },
       "preferredFloatingSize": {
         "width": 298,
-        "height": 250
+        "height": 276
       },
       "icons": [
         {
