@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="0.4.8";
+const VERSION="0.4.9";
 const {newer,update}=require("./update.js");
 const KEY="crystal.replicate";
 async function timed(request,url,options){

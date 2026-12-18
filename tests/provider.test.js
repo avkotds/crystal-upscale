@@ -121,13 +121,25 @@ test("Full HD caps the selected layer, preserving aspect and avoiding enlargemen
  for(const [w,h,x,y,cost] of [
    [1920,1080,1920,1080,"$0.10"],[1080,1920,1080,1920,"$0.10"],
    [3000,3000,1920,1920,"$0.20"],[3000,2000,1920,1280,"$0.20"],
-   [1927,1078,1920,1074,"$0.10"],[800,600,800,600,"$0.05"],[1501,997,1501,997,"$0.10"]
+   [1927,1078,1920,1080,"$0.10"],[800,600,800,600,"$0.05"],[1501,997,1501,997,"$0.10"]
  ]){
    const s={width:w,height:h,left:0,top:0,canvasWidth:w,canvasHeight:h};
    const j=planFor(s,2,8,"fhd");
    assert.deepEqual([j.x,j.y,j.width,j.height,j.cost,j.blocked],[x,y,x*2,y*2,cost,""]);
-   assert.ok(Math.abs(j.x*h-j.y*w)<=Math.max(w,h)*0.5);
+   assert.ok(Math.abs(j.x*j.frameHeight-j.y*j.frameWidth)<=Math.max(w,h)*0.5);
  }
  assert.throws(()=>planFor(offset,2,8,"other"));
  assert.match(planFor({...offset,left:-20000},2,8,"fhd").blocked,/outside/);
+});
+
+test("exact HD and Full HD frames preserve small overhangs and round outward on a copy",()=>{
+ for(const [width,height] of [[1927,1078],[1920,1072],[1918,1072],[1078,1927],[1080,1919],[3840,2161]]){
+   const s={width,height,left:-4,top:1,canvasWidth:1920,canvasHeight:1080};
+   for(const [mode,w,h,cost] of [["hd",1280,720,"$0.05"],["fhd",1920,1080,"$0.10"]]){
+     const job=planFor(s,2,8,mode);
+     const [x,y]=width>height?[w,h]:[h,w];
+     assert.deepEqual([job.x,job.y,job.width,job.height,job.cost,job.blocked],[x,y,2*x,2*y,cost,""]);
+     assert.ok(job.frameWidth>=width&&job.frameHeight>=height);
+   }
+ }
 });

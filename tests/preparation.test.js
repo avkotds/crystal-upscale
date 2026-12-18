@@ -60,7 +60,7 @@ function panelFixture(){
   let panel,actions,state,release,modal=false;
   const counts={prepare:0,run:0,place:0,listeners:0};
   const preview=new Promise(r=>release=r);
-  const ps={source:()=>({width:1920,height:1080,canvasWidth:1920,canvasHeight:1080,doc:1,layer:1}),
+  const ps={source:()=>({width:1920,height:1080,canvasWidth:1920,canvasHeight:1080,left:0,top:0,doc:1,layer:1}),
     async preview(){modal=true;await preview;modal=false;return "preview";},check(){},
     async prepare(){assert.equal(modal,false);counts.prepare++;return {};},
     async stage(){return {};},async place(){counts.place++;}};
@@ -75,6 +75,14 @@ function panelFixture(){
   panel.create({});panel.show({});
   return {panel,counts,release,actions,state,ps,locked:()=>modal};
 }
+test("Original canvas is in the panel menu and can be selected when the layer fits",async()=>{
+  const f=panelFixture();f.release();
+  const item=f.panel.menuItems.find(row=>row.id==="canvas");
+  assert.equal(item.label,"Use document canvas");
+  await f.panel.invokeMenu(item.id);
+  assert.equal(f.state.mode,"canvas");assert.equal(f.counts.run,0);
+  f.panel.destroy();
+});
 test("Generate waits for an active preview and ignores a second click",async()=>{
   const f=panelFixture();await Promise.resolve();assert.ok(f.locked());
   const first=f.actions.generate();await f.actions.generate();
@@ -122,18 +130,24 @@ function offCanvas(failure){
           this.width=b.right-b.left;this.height=b.bottom-b.top;
           this.layers[0].bounds={left:0,top:0,right:this.width,bottom:this.height};
         },
+        async resizeCanvas(x,y){
+          const b=this.layers[0].bounds;
+          const top=(y-this.height)/2;
+          this.width=x;this.height=y;
+          this.layers[0].bounds={...b,top,bottom:b.bottom+top};
+        },
         async resizeImage(x,y){stateLog.resizes.push([x,y]);this.width=x;this.height=y;}
       };
       if(failure==="clipped")scratch.layers[0].bounds.left=0;
     }
-    if(cmd._obj==="save")payload=png(scratch.width+(failure==="wrongSize"?1:0),scratch.height);
+    if(cmd._obj==="save")payload=png(scratch.width+(failure==="wrongSize"?1:0),scratch.height,failure!=="noAlpha");
     return [{}];
   }};
   const core={async executeAsModal(fn){
     try{return await fn({hostControl:{registerAutoCloseDocument:async()=>{}}});}
     finally{app.activeDocument=doc;}
   }};
-  const imaging={getPixels:async()=>({imageData:{width:scratch.width,height:scratch.height,components:3,dispose(){}},sourceBounds:{left:0,top:0}})};
+  const imaging={getPixels:async()=>({imageData:{width:1927,height:1078,components:3,dispose(){}},sourceBounds:{left:0,top:3}})};
   const localFileSystem={getTemporaryFolder:async()=>({createFile:async()=>({read:async()=>payload,delete:async()=>{}})}),createSessionToken:()=>"sandbox"};
   const uxp={entrypoints:{setup:api=>{panel=api.panels.crystal;}},storage:{localFileSystem,formats:{},secureStorage:{getItem:async()=>Buffer.from("test-dummy")}}};
   const photoshop={core,app,action,imaging};
@@ -165,25 +179,25 @@ function offCanvas(failure){
 test("Generate uses the full oversized Smart Object for HD and FHD while original canvas protects off-canvas pixels",async()=>{
   const {ui,panel,state,stateLog,layer}=offCanvas();
   await flush();
-  assert.equal(ui.sent.textContent,"HD 1280×716");
-  for(const [mode,display,cost] of [["hd","2560×1432","≈$0.05"],["fhd","3840×2148","≈$0.10"]]){
+  assert.equal(ui.sent.textContent,"HD 1280×720");
+  for(const [mode,display,cost] of [["hd","2560×1440","≈$0.05"],["fhd","3840×2160","≈$0.10"]]){
     assert.equal(state.mode,mode);assert.equal(ui.output.textContent,display);assert.equal(ui.price.textContent,cost);
     ui.go.click();await flush();assert.match(state.message,/PNG embedded/);ui.sent.click();
   }
-  assert.equal(state.mode,"canvas");assert.ok(ui.go.disabled);
-  assert.match(ui.warning.textContent,/twice for Full HD/);
-  ui.go.click();await flush();
-  ui.sent.click();ui.sent.click();assert.equal(state.mode,"fhd");assert.equal(ui.go.disabled,false);
-  assert.deepEqual(stateLog.resizes,[[1280,716],[1920,1074]]);
-  assert.deepEqual(stateLog.sent,[[1280,716,true],[1920,1074,true]]);
-  assert.deepEqual(stateLog.placed,[[-4,1,2560,1432,"$0.05"],[-4,1,3840,2148,"$0.10"]]);
+  assert.equal(state.mode,"hd");assert.equal(ui.go.disabled,false);
+  assert.equal(ui.warning.textContent,"");
+  await panel.invokeMenu("canvas");assert.equal(state.mode,"hd");
+  ui.sent.click();assert.equal(state.mode,"fhd");assert.equal(ui.go.disabled,false);
+  assert.deepEqual(stateLog.resizes,[[1280,720],[1920,1080]]);
+  assert.deepEqual(stateLog.sent,[[1280,720,true],[1920,1080,true]]);
+  assert.deepEqual(stateLog.placed,[[-4,1,2560,1440,"$0.05"],[-4,1,3840,2160,"$0.10"]]);
   assert.equal(stateLog.posted.length,2);
   for(const payload of stateLog.posted)assert.deepEqual([payload.scale_factor,payload.creativity,payload.output_format],[2,8,"png"]);
   assert.deepEqual(layer.bounds,{left:-4,top:1,right:1923,bottom:1079});
   layer.id=15;panel.hide();panel.show();await flush();
   assert.equal(state.mode,"hd");panel.destroy();
 });
-for(const problem of ["clipped","hidden","wrongSize"])test("off-canvas preparation blocks "+problem+" before upload",async()=>{
+for(const problem of ["clipped","hidden","wrongSize","noAlpha"])test("off-canvas preparation blocks "+problem+" before upload",async()=>{
   const {ui,stateLog,state,panel}=offCanvas(problem);
   await flush();ui.sent.click();ui.go.click();await flush();
   assert.match(state.message,/Nothing uploaded/);
@@ -203,6 +217,9 @@ test("Save stays below the masked field and only confirms a matching read, inclu
   const ui=panel.mount(root,{scale:2,creativity:8},{settings:settings.createSettings(secure,{})});
   const edit=v=>{ui.field.value=v;ui.field.dispatchEvent(new Event("input"));};
   ui.gear.click();await flush();
+  const [close,version,slot]=ui.settings.children[0].children;
+  assert.equal(close,ui.done);assert.equal(close.getAttribute("aria-label"),"Close settings");
+  assert.equal(version,ui.check);assert.equal(slot.children[0],ui.more);
   const entry=ui.settings.children.find(e=>e.children.includes(ui.field));
   assert.equal(entry.style.flexDirection,"column");
   assert.equal(entry.children[1],ui.save);assert.equal(ui.field.getAttribute("type"),"password");

@@ -28,22 +28,36 @@ function planFor(s,scale,creativity,mode="hd"){
   if(typeof mode==="boolean")mode=mode?"canvas":"hd";
   if(!["hd","fhd","canvas"].includes(mode))throw Error("Choose an input size.");
   const canvas=mode==="canvas";
-  const base=plan(s.width,s.height,scale,creativity,mode==="fhd"?1920:1280);
+  const cap=mode==="fhd"?1920:1280;
+  const base=plan(s.width,s.height,scale,creativity,cap);
   const cw=s.canvasWidth,ch=s.canvasHeight;
   if(![cw,ch].every(n=>Number.isInteger(n)&&n>0))throw Error("Canvas dimensions unavailable.");
-  const job={...base,mode,canvas};
+  const job={...base,mode,canvas,frameWidth:s.width,frameHeight:s.height};
   if(canvas){
     const width=cw*scale,height=ch*scale,pixels=width*height;
     Object.assign(job,{x:cw,y:ch,width,height,pixels,cost:price(pixels)});
+  }else{
+    // A slightly oversize or transformed video layer should still yield a
+    // standard video frame. Fit it on a transparent duplicate without trimming.
+    const long=Math.max(s.width,s.height),short=Math.min(s.width,s.height);
+    if(long>=cap*0.99&&Math.abs(short*16-long*9)<=long*9*0.01){
+      const wide=s.width>=s.height;
+      const large=Math.max(cap,long,Math.round(short*16/9));
+      const small=Math.max(short,Math.round(large*9/16));
+      const x=wide?cap:cap*9/16,y=wide?cap*9/16:cap;
+      const pixels=x*y*scale*scale;
+      Object.assign(job,{frameWidth:wide?large:small,frameHeight:wide?small:large,
+        x,y,width:x*scale,height:y*scale,pixels,cost:price(pixels)});
+    }
   }
   job.blocked=sizeIssue(job);
   const spanX=Math.max(cw,s.left+s.width)-Math.min(0,s.left);
   const spanY=Math.max(ch,s.top+s.height)-Math.min(0,s.top);
   if(canvas&&(spanX>cw||spanY>ch))
-    job.blocked="Original canvas would cut off part of this layer. Tap the size once for HD or twice for Full HD.";
+    job.blocked="Layer exceeds the canvas. Kept the whole layer.";
   if(!canvas&&(Math.max(spanX,spanY)>16384||spanX*spanY>36000000))
     job.blocked="Layer is too far outside the canvas to prepare safely.";
-  if(Math.max(cw,ch,s.width,s.height)>16384||Math.max(cw*ch,s.width*s.height)>36000000)
+  if(Math.max(cw,ch,job.frameWidth,job.frameHeight)>16384||Math.max(cw*ch,job.frameWidth*job.frameHeight)>36000000)
     job.blocked="Source exceeds the 36 MP or 16,384 px working limit.";
   return job;
 }

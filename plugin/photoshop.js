@@ -69,7 +69,7 @@ function opacity(snapshot){
 function checkJob(s,job){
   const planned=planFor(s,job.scale,job.creativity,job.mode);
   if(planned.blocked)throw Error(planned.blocked);
-  if(["width","height","x","y","pixels","cost","canvas"].some(k=>planned[k]!==job[k]))throw Error("Size or price changed. Check the preview.");
+  if(["width","height","x","y","pixels","cost","canvas","frameWidth","frameHeight"].some(k=>planned[k]!==job[k]))throw Error("Size or price changed. Check the preview.");
 }
 async function prepare(s,job){
   checkJob(s,job);
@@ -77,6 +77,7 @@ async function prepare(s,job){
   const file=await folder.createFile("crystal-in-"+Date.now()+".png");
   try{
     const token=fs.createSessionToken(file);
+    let offset=null;
     const snapshot=await core.executeAsModal(async ctx=>{
       check(s);
       const doc=app.activeDocument;
@@ -115,6 +116,16 @@ async function prepare(s,job){
         const framed=bounds();
         if(framed.left!==0||framed.top!==0||scratch.width!==s.width||scratch.height!==s.height)
           throw Error("Layer bounds changed. Upload stopped.");
+        if(job.frameWidth!==s.width||job.frameHeight!==s.height){
+          if(scratch.layers[0].isBackgroundLayer)scratch.layers[0].isBackgroundLayer=false;
+          await scratch.resizeCanvas(job.frameWidth,job.frameHeight);
+          const pad=bounds();
+          if(scratch.width!==job.frameWidth||scratch.height!==job.frameHeight||
+             outside(pad)||Math.abs(pad.left*2+s.width-scratch.width)>1||
+             Math.abs(pad.top*2+s.height-scratch.height)>1)
+            throw Error("Could not center the layer. Upload stopped.");
+          offset={left:pad.left,top:pad.top};
+        }
       }
       const mask=await captureMask(scratch);
       if(!job.canvas&&(scratch.width!==job.x||scratch.height!==job.y)) await scratch.resizeImage(job.x,job.y);
@@ -128,6 +139,10 @@ async function prepare(s,job){
     const input=await file.read(binary);
     const meta=inspectPNG(input,job.x,job.y);
     const mask=opacity(snapshot);
+    if(offset){
+      if(!mask)throw Error("Could not preserve transparent borders. Upload stopped.");
+      mask.offset=offset;
+    }
     if(mask&&!meta.alpha)throw Error("Input PNG lost transparency. Upload stopped.");
     return {input,mask};
   }catch(error){
@@ -147,7 +162,11 @@ async function stage(bytes,job){
 }
 async function place(s,job,staged,mask){
   checkJob(s,job);
-  const target=job.canvas?{left:0,top:0,width:s.canvasWidth,height:s.canvasHeight}:s;
+  const padded=!job.canvas&&(job.frameWidth!==s.width||job.frameHeight!==s.height);
+  if(padded&&(!mask||!mask.offset||mask.width!==job.frameWidth||mask.height!==job.frameHeight))
+    throw Error("Missing layer alignment. Placement stopped.");
+  const target=job.canvas?{left:0,top:0,width:s.canvasWidth,height:s.canvasHeight}:
+    padded?{left:s.left-mask.offset.left,top:s.top-mask.offset.top,width:job.frameWidth,height:job.frameHeight}:s;
   return core.executeAsModal(async ctx=>{
     check(s);
     const doc=app.activeDocument;

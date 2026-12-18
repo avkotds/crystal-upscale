@@ -42,10 +42,17 @@ function mount(root,state,actions){
   const sent=text(strip,"",{...label,fontSize:"11px",whiteSpace:"nowrap",padding:"4px 5px",borderRadius:"5px",cursor:"pointer",
     border:"1px solid transparent",backgroundColor:"rgba(65,145,255,.22)"});
   sent.setAttribute("role","button");sent.setAttribute("tabindex","0");
-  const sizes={hd:["HD","HD","fhd"],fhd:["FHD","Full HD","canvas"],canvas:["OG","Original canvas","hd"]};
+  const nextMode=mode=>mode==="hd"?"fhd":"hd";
+  function sizeName(j){
+    if(j.canvas)return "Document canvas";
+    const long=Math.max(j.x,j.y),short=Math.min(j.x,j.y);
+    if(long===1280&&short===720)return "HD";
+    if(long===1920&&short===1080)return "Full HD";
+    return "Layer";
+  }
   function toggleSize(){
-    if(!state.source||state.busy)return;
-    state.mode=sizes[state.mode||"hd"][2];state.message="";update();
+    if(!state.source||state.busy||sent.getAttribute("aria-disabled")==="true")return;
+    state.mode=nextMode(state.mode||"hd");state.message="";update();
   }
   sent.addEventListener("click",toggleSize);
   sent.addEventListener("keydown",e=>{
@@ -97,9 +104,13 @@ function mount(root,state,actions){
   const between={...row,justifyContent:"space-between"};
   settings.style.height="auto";
   const bar=node(settings,"div",between);
-  const done=button(bar,"Back",()=>toggle(false),{width:"64px",minWidth:"64px"});
-  done.title="Back to upscale (Esc)";
-  const cluster=node(bar,"div",row);
+  const done=headerAction(bar,"32px","rgba(145,145,145,0.22)",()=>toggle(false));
+  done.title="Close settings (Esc)";done.setAttribute("aria-label","Close settings");
+  const closeIcon=node(done,"img",{width:"14px",height:"14px"});
+  closeIcon.setAttribute("src","icons/close.svg");closeIcon.setAttribute("alt","");closeIcon.setAttribute("aria-hidden","true");
+  const check=headerAction(bar,"112px","rgba(25,135,82,0.5)",checkUpdates);
+  // Reserve the right slot even without a saved key so Version stays centered.
+  const cluster=node(bar,"div",{...row,width:"32px",height:"32px"});
   function headerAction(parent,width,fill,handler){
     const el=node(parent,"div",{...row,width,height:"32px",justifyContent:"center",borderRadius:"16px",
       border:"2px solid transparent",cursor:"pointer",backgroundColor:fill});
@@ -115,10 +126,9 @@ function mount(root,state,actions){
   const more=headerAction(cluster,"32px","rgba(145,145,145,0.22)",()=>{if(!waiting)reveal(!expanded,true);});
   more.title="Token actions";more.setAttribute("aria-label","Token actions");
   more.setAttribute("aria-expanded","false");more.setAttribute("aria-haspopup","menu");
-  Object.assign(more.style,{marginRight:"4px",display:"none"});
+  more.style.display="none";
   const dots=[0,1,2].map(i=>node(more,"div",{width:"3px",height:"3px",borderRadius:"2px",
     backgroundColor:"#fff",marginLeft:i?"3px":"0px"}));
-  const check=headerAction(cluster,"112px","rgba(25,135,82,0.5)",checkUpdates);
   const icon=node(check,"img",{width:"14px",height:"14px",marginRight:"5px"});
   icon.setAttribute("alt","");icon.setAttribute("aria-hidden","true");
   icon.setAttribute("src","icons/refresh.svg");
@@ -255,12 +265,17 @@ function mount(root,state,actions){
     if(state.image&&img.getAttribute("src")!==state.image)img.setAttribute("src",state.image);
     img.style.display=state.image?"flex":"none";
     const mode=state.mode||"hd";
-    const [badge,description,next]=sizes[mode];
     const j=s?planFor(s,state.scale,state.creativity,mode):null;
-    sent.textContent=j?badge+" "+j.x+"×"+j.y:"—";
-    sent.title=s?description+". Click for "+sizes[next][1]:"Select a layer";
-    sent.setAttribute("aria-label",s?description+" "+j.x+" × "+j.y+". Switch to "+sizes[next][1]:sent.title);
-    sent.setAttribute("aria-disabled",String(!s||state.busy));
+    const next=s?planFor(s,state.scale,state.creativity,nextMode(mode)):null;
+    if(actions.canvasAvailable)actions.canvasAvailable(!!s&&!state.busy&&!planFor(s,state.scale,state.creativity,"canvas").blocked);
+    const alternate=!!(s&&(j.canvas||j.x!==next.x||j.y!==next.y));
+    const caption=j&&sizeName(j);
+    const prefix=j&&j.canvas?"Canvas ":caption==="Full HD"?"FHD ":caption==="HD"?"HD ":"";
+    sent.textContent=j?prefix+j.x+"×"+j.y:"—";
+    sent.title=!s?"Select a layer":alternate?"Switch to "+sizeName(next)+" "+next.x+"×"+next.y:"Original layer size";
+    sent.setAttribute("aria-label",s?caption+" "+j.x+" × "+j.y+". "+sent.title:sent.title);
+    sent.setAttribute("aria-disabled",String(!alternate||state.busy));
+    sent.style.cursor=alternate?"pointer":"default";
     sent.style.backgroundColor=mode==="hd"?"rgba(65,145,255,.22)":"rgba(65,145,255,.36)";
     output.textContent=j?j.width+"×"+j.height:"—";
     price.textContent=j&&!j.blocked?"≈"+j.cost:"—";

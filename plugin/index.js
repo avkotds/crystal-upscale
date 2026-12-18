@@ -8,7 +8,13 @@ let root,ui,last,pending,timer,active=false,preview=Promise.resolve(),revision=0
 function update(){if(ui) ui.update();}
 function message(text){state.message=text;update();}
 function mount(){
-  if(root) ui=panel.mount(root,state,{settings,generate:()=>generate(false)});
+  if(root)ui=panel.mount(root,state,{settings,generate:()=>generate(false),canvasAvailable:enabled=>{
+    // Hosts without a live menu API still enforce the same guard on invocation.
+    try{
+      const item=entrypoints.getPanel("crystal").menuItems.getItem("canvas");
+      if(item.enabled!==enabled)item.enabled=enabled;
+    }catch(_){}
+  }});
 }
 async function refresh(force=false){
   if(!active||state.busy) return;
@@ -22,6 +28,7 @@ async function refresh(force=false){
   if(!force && JSON.stringify(state.source)===JSON.stringify(next)) return;
   const current=++revision;
   if(!state.source||next.doc!==state.source.doc||next.layer!==state.source.layer||next.canvasWidth!==state.source.canvasWidth||next.canvasHeight!==state.source.canvasHeight)state.mode="hd";
+  if(state.mode==="canvas"&&api.planFor(next,state.scale,state.creativity,"canvas").blocked)state.mode="hd";
   state.source=next;state.image="";message("");
   // Do not queue a second modal until the first preview has released Photoshop.
   preview=preview.then(async()=>{
@@ -91,12 +98,17 @@ async function generate(resume){
   }
 }
 const items=[];
-for(const [id,label] of [["settings","Settings…"],["save","Save last PNG…"],["resume","Resume prediction"],["dismiss","Dismiss pending job"]])
+for(const [id,label] of [["settings","Settings…"],["canvas","Use document canvas"],["save","Save last PNG…"],["resume","Resume prediction"],["dismiss","Dismiss pending job"]])
   items.push({id,label,enabled:true});
 async function menu(id){
   if(state.busy)return;
   try{
     if(id==="settings")ui.toggle(true);
+    else if(id==="canvas"&&state.source){
+      const job=api.planFor(state.source,state.scale,state.creativity,"canvas");
+      if(job.blocked){message(job.blocked);return;}
+      state.mode="canvas";message("");
+    }
     else if(id==="save"){if(last)await ps.saveCopy(last);else message("No PNG in this session.");}
     else if(id==="resume")await generate(true);
     else if(id==="dismiss"){pending=null;message("Check Replicate before starting a new job.");}

@@ -8,18 +8,18 @@ Upscale one layer with [Crystal Upscaler on Replicate](https://replicate.com/phi
 
 1. Install Adobe Creative Cloud Desktop and Photoshop 25 or newer. Windows with Photoshop 28.0.1 is the tested configuration. macOS and earlier Photoshop releases are unverified.
 2. Open the [latest release](https://github.com/avkotds/crystal-upscale/releases/latest). Download the **.ccx** installer and **SHA256SUMS.txt**. The automatically generated source archives are for developers.
-3. Compare the installer’s SHA-256 with the checksum. For example, run the following in PowerShell from your download folder for version 0.4.8.
+3. Compare the installer’s SHA-256 with the checksum. For example, run the following in PowerShell from your download folder for version 0.4.9.
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\Crystal-Upscale-0.4.8.ccx
+   Get-FileHash -Algorithm SHA256 .\Crystal-Upscale-0.4.9.ccx
    ```
 4. Double-click the CCX. Review the independent developer notice and permissions in Creative Cloud, then confirm installation. [Adobe’s installation guide](https://developer.adobe.com/uxp/guides/how-to/distribution/independent-distribution/) explains this distribution method.
-5. Open **Plugins → Crystal Upscale** in Photoshop. In the gear menu, paste your own [Replicate API token](https://replicate.com/account/api-tokens) and select **Save** below the field. **Token saved** appears after a matching read from secure storage and returns when you reopen Settings. Type a replacement to bring back Save. The three-dot menu lets you verify or forget the stored token. Verification checks authentication only.
+5. Open **Plugins → Crystal Upscale** in Photoshop. In the gear menu, paste your own [Replicate API token](https://replicate.com/account/api-tokens) and select **Save** below the field. **Token saved** appears after a matching read from secure storage and returns when you reopen Settings. Type a replacement to bring back Save. Use **×** to close Settings. The centered **Version** button checks for updates. The three-dot menu on the right lets you verify or forget the stored token. Verification checks authentication only.
 
 ## Generate
 
 1. Select one visible, unclipped pixel layer or Smart Object in an 8-bit or 16-bit RGB document. Clear any selection marquee. The panel shows the source name, thumbnail and size.
-2. Review the blue upload size, predicted output dimensions and estimated USD price. Click the blue size to cycle through **HD** (default, 1280 px), **FHD** (Full HD, 1920 px) and **OG** (original document canvas). Both HD modes cap the longer edge of the selected layer, keep its proportions and never enlarge a smaller input. OG sends the selected layer in its canvas position, with transparent space around it. Changing the size never starts a job.
+2. Click the blue size to switch between **HD** (default) and **Full HD**. Check the upload dimensions, output dimensions and estimated USD price. If both presets give the same size, only that size is shown. Switching never starts a job.
 3. Choose **Scale** (2×, 3× or 4×) and **Creativity** (0–10, default 8). Higher creativity can invent details or change faces and lettering. Check the output carefully.
 4. **Generate uploads the rendered layer to Replicate and may incur a charge.** Only send content you have permission to share. Keep the document and selection unchanged while the job runs.
 
@@ -30,13 +30,17 @@ Upscale one layer with [Crystal Upscaler on Replicate](https://replicate.com/phi
 | 2000 × 2000 | Default | 1280 × 1280 | 2560 × 2560 | $0.10 |
 | 1920 × 1080 | Original canvas | 1920 × 1080 | 3840 × 2160 | $0.10 |
 
+HD uses 1280 x 720 and Full HD uses 1920 x 1080 for landscape video, reversed for portrait. When the aspect ratio is within 1% of 16:9 or 9:16 and the long side reaches at least 99% of the target, the plugin fits the entire layer into that frame. It adds transparent margins on a scratch copy if needed. For example, the 1927 x 1078 layer above gets three transparent rows on each side vertically at Full HD. Other shapes and smaller inputs retain their proportions with a 1280 or 1920 px long-side limit. The panel shows the actual dimensions instead of a video label for nonstandard sizes.
+
+For exact document dimensions, choose **Use document canvas** in the panel menu. This preserves the selected layer's position and includes transparent space around it. Only layers fully inside the canvas can use this mode. Click the blue size to return to the layer presets.
+
 Prices use the model’s [output-pixel tiers](https://replicate.com/philz1337x/crystal-upscaler#pricing). Check current terms before generating. Replicate determines the final cost. The panel does not read your credit balance.
 
 ### Image quality and limits
 
 The plugin requests PNG, validates its signature, chunks, checksums and dimensions, then places the original download without re-encoding. The small JPEG panel thumbnail stays local. The external model can alter colors, opacity and fine details. A separate Photoshop layer mask helps preserve the original transparency when needed.
 
-The plugin limits sources to 36 megapixels and 16,384 pixels per side, and outputs to 36 megapixels and 8,192 pixels per side. The input PNG limit is 80 MiB. Original canvas mode blocks layers extending beyond the document to avoid clipping. Tap the blue size once for HD or twice for Full HD to use the whole layer. If a cap is exceeded, choose a smaller scale or return to the default size.
+The plugin limits sources to 36 megapixels and 16,384 pixels per side, and outputs to 36 megapixels and 8,192 pixels per side. The input PNG limit is 80 MiB. If a cap is exceeded, choose a smaller scale or return to the default size.
 
 ### Recover a job
 
@@ -63,6 +67,8 @@ The plugin sends the PNG, which may include image metadata, and prediction setti
 Windows verification for 0.4.6 used Creative Cloud’s [Unified Plugin Installer Agent](https://helpx.adobe.com/creative-cloud/apps/integration-with-other-apps/manage-plugins/install-plugins-using-upia-tool.html) for a fresh installation and a same-ID upgrade from 0.4.5 to 0.4.6. An isolated offline test verified dummy-key retention across the upgrade and a normal Photoshop restart.
 
 A separate instrumented 0.4.6 Developer Tools run used the same plugin JavaScript and a programmatic click on the native Generate button. One real 2× prediction with Creativity 8 sent a synthetic 1280 × 720 PNG and returned a 2560 × 1440 PNG. Photoshop’s exported Smart Object contents were byte-identical to the download. The original layer’s pixel hash was unchanged.
+
+A Windows Photoshop 28.0.1 offline test of 0.4.9 used a synthetic 1927 x 1078 Smart Object extending beyond both sides of a 1920 x 1080 document. Both 1280 x 720 and 1920 x 1080 PNGs retained the edge markers. A synthetic 3840 x 2160 response was placed as an embedded Smart Object with a separate mask. No prediction was purchased for this check.
 
 Run `npm test` with Node.js 22.15+ for the offline suite. It requires no npm dependencies or account. For development, load `plugin/manifest.json` in Adobe UXP Developer Tools on a separate test profile. Package the `plugin` folder with Adobe’s Package command. Keep test files and credentials outside it.
 
