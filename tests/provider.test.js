@@ -3,14 +3,14 @@ const assert=require("node:assert/strict");
 const {png}=require("./synthetic.js");
 const {plan,price,run,equalBytes,inspectPNG}=require("../plugin/crystal");
 const job=plan(1920,1080,2),input=png(job.x,job.y),output=png(job.width,job.height);
-test("1280 long edge with 2× default, 3× UHD and 4× square",()=>{
+test("1280 long edge with 2×, 3× UHD and 4× square",()=>{
  assert.deepEqual(job,{scale:2,x:1280,y:720,width:2560,height:1440,pixels:3686400,cost:"$0.05",creativity:8});
  assert.deepEqual(plan(1920,1080,3,10),{scale:3,x:1280,y:720,width:3840,height:2160,pixels:8294400,cost:"$0.10",creativity:10});
  const s=plan(2000,2000,4);assert.deepEqual([s.width,s.height,s.cost],[5120,5120,"$0.40"]);
 });
 test("portrait, square, small input, 3:2 and odd dimensions",()=>{
  for(const [w,h,x,y,cost] of [[1080,1920,720,1280,"$0.05"],[2000,2000,1280,1280,"$0.10"],[800,600,800,600,"$0.05"],[2400,1600,1280,853,"$0.05"],[1501,997,1280,850,"$0.05"]]){
-   const p=plan(w,h);assert.deepEqual([p.x,p.y,p.cost],[x,y,cost]);
+   const p=plan(w,h,2);assert.deepEqual([p.x,p.y,p.cost],[x,y,cost]);
    assert.ok(Math.abs(p.x*h-p.y*w)<=Math.max(w,h)*0.5);
  }
 });
@@ -19,7 +19,7 @@ test("inclusive billing thresholds",()=>{
  assert.equal(price(boundary),a);assert.equal(price(boundary+1),b);}
 });
 test("reject bad source, factor or creativity",()=>{
- for(const args of [[0,90,2],[9,1,1],[9,1,5],[9,1,2.1],[1,1,2,11],[1,1,2,-1],[1,1,2,NaN]])assert.throws(()=>plan(...args));
+ for(const args of [[0,90,2],[9,1,0],[9,1,5],[9,1,2.1],[1,1,2,11],[1,1,2,-1],[1,1,2,NaN]])assert.throws(()=>plan(...args));
 });
 test("reject JPEG, wrong size, corrupt data and incomplete PNG",()=>{
  const damaged=output.slice(0);new Uint8Array(damaged)[45]^=1;

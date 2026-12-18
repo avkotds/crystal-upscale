@@ -3,7 +3,8 @@ const {entrypoints,storage,shell}=require("uxp");
 const {action}=require("photoshop");
 const api=require("./crystal.js"), ps=require("./photoshop.js"), panel=require("./panel.js");
 const settings=require("./settings.js").createSettings(storage.secureStorage,shell,fetch,storage);
-const state={source:null,mode:"hd",scale:2,creativity:8,image:"",message:"",busy:false};
+const defaults={mode:"canvas",scale:1};
+const state={source:null,...defaults,creativity:8,image:"",message:"",busy:false};
 let root,ui,last,pending,timer,active=false,preview=Promise.resolve(),revision=0;
 function update(){if(ui) ui.update();}
 function message(text){state.message=text;update();}
@@ -23,12 +24,12 @@ async function refresh(force=false){
     next=ps.source();
     api.plan(next.width,next.height,state.scale);
   }catch(e){
-    state.mode="hd";state.source=null;state.image="";message(e.message);return;
+    Object.assign(state,defaults);state.source=null;state.image="";message(e.message);return;
   }
   if(!force && JSON.stringify(state.source)===JSON.stringify(next)) return;
   const current=++revision;
-  if(!state.source||next.doc!==state.source.doc||next.layer!==state.source.layer||next.canvasWidth!==state.source.canvasWidth||next.canvasHeight!==state.source.canvasHeight)state.mode="hd";
-  if(state.mode==="canvas"&&api.planFor(next,state.scale,state.creativity,"canvas").blocked)state.mode="hd";
+  if(!state.source||next.doc!==state.source.doc||next.layer!==state.source.layer||next.canvasWidth!==state.source.canvasWidth||next.canvasHeight!==state.source.canvasHeight)
+    Object.assign(state,defaults);
   state.source=next;state.image="";message("");
   // Do not queue a second modal until the first preview has released Photoshop.
   preview=preview.then(async()=>{

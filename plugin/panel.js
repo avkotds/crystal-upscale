@@ -25,7 +25,7 @@ function mount(root,state,actions){
     return b;
   };
   const box=wrap();
-  box.style.overflowY="hidden";
+  Object.assign(box.style,{overflowY:"hidden",flexShrink:1,minHeight:"0px",maxHeight:"100%",boxSizing:"border-box"});
   const top=node(box,"div",{...row,borderRadius:"4px",backgroundColor:"rgba(56,142,255,0.13)",borderLeft:"3px solid #509cff",padding:"5px 6px"});
   const frame=node(top,"div",{...row,justifyContent:"center",backgroundColor:"#222222",borderRadius:"2px",width:"40px",height:"32px",overflow:"hidden"});
   const img=node(frame,"img",{width:"100%",height:"100%",objectFit:"contain"});
@@ -66,17 +66,6 @@ function mount(root,state,actions){
     }
     name.textContent=shorten(lo);
   }
-  let observer;
-  if(typeof ResizeObserver==="function"){
-    observer=new ResizeObserver(fitName);
-    observer.observe(nameRow);
-  }else if(typeof window!=="undefined"&&window.addEventListener){
-    window.addEventListener("resize",fitName);
-  }
-  function dispose(){
-    if(observer)observer.disconnect();
-    else if(typeof window!=="undefined"&&window.removeEventListener)window.removeEventListener("resize",fitName);
-  }
   const dims=text(details,"",mute);
   const gear=headerAction(top,"30px","transparent",()=>toggle(true));
   Object.assign(gear.style,{height:"30px",borderRadius:"5px"});
@@ -93,17 +82,11 @@ function mount(root,state,actions){
   const sent=text(strip,"",{...label,fontSize:"11px",whiteSpace:"nowrap",padding:"4px 5px",borderRadius:"5px",cursor:"pointer",
     border:"1px solid transparent",backgroundColor:"rgba(65,145,255,.22)"});
   sent.setAttribute("role","button");sent.setAttribute("tabindex","0");
-  const nextMode=mode=>mode==="hd"?"fhd":"hd";
-  function sizeName(j){
-    if(j.canvas)return "Document canvas";
-    const long=Math.max(j.x,j.y),short=Math.min(j.x,j.y);
-    if(long===1280&&short===720)return "HD";
-    if(long===1920&&short===1080)return "Full HD";
-    return "Layer";
-  }
+  const nextMode=mode=>mode==="canvas"?"hd":mode==="hd"?"fhd":"canvas";
+  const sizeName=j=>j.canvas?"Original canvas":j.mode==="fhd"?"Full HD":"HD";
   function toggleSize(){
     if(!state.source||state.busy||sent.getAttribute("aria-disabled")==="true")return;
-    state.mode=nextMode(state.mode||"hd");state.message="";update();
+    state.mode=nextMode(state.mode||"canvas");state.message="";update();
   }
   sent.addEventListener("click",toggleSize);
   sent.addEventListener("keydown",e=>{
@@ -130,16 +113,47 @@ function mount(root,state,actions){
       state[key]=n;value.textContent=n+suffix;state.message="";update();
     }
     slider.addEventListener("input",adjust);slider.addEventListener("change",adjust);
-    return slider;
+    return {slider,sync(){
+      if(Number(slider.value)!==state[key])slider.value=state[key];
+      const label=state[key]+suffix;
+      if(value.textContent!==label)value.textContent=label;
+    }};
   }
-  const scale=control("Scale",2,4,state.scale,"×","scale");
-  const slider=control("Creativity",0,10,state.creativity,"","creativity");
+  const scaleControl=control("Scale",1,4,state.scale,"×","scale");
+  const scale=scaleControl.slider;
+  const slider=control("Creativity",0,10,state.creativity,"","creativity").slider;
   const go=button(box,"Generate",()=>{if(!state.busy&&state.source&&!go.disabled)actions.generate();},{width:"100%",marginTop:"4px"},"cta");
   const progress=text(box,"",{...row,...label,height:"32px",marginTop:"4px",width:"100%",
     borderRadius:"16px",backgroundColor:"rgba(65,145,255,.22)",justifyContent:"center",textAlign:"center"});
   progress.setAttribute("role","status");progress.setAttribute("aria-live","polite");
   // A fixed spacer keeps the bottom inset visible at the end of a scrolling dock.
-  node(box,"div",{height:"10px",flexShrink:0}).setAttribute("aria-hidden","true");
+  const inset=node(box,"div",{height:"10px",flexShrink:0});
+  inset.setAttribute("aria-hidden","true");
+  let compact;
+  function fitDock(){
+    fitName();
+    const height=box.getBoundingClientRect?box.getBoundingClientRect().height:0;
+    const hasNotice=!!(warning.textContent||status.textContent);
+    const short=height>0&&height<248;
+    const layout=short?(hasNotice?"notice":"small"):"normal";
+    if(layout===compact)return;
+    compact=layout;
+    box.style.padding=short?"5px 10px":"10px";
+    strip.style.padding=layout==="notice"?"4px 0px":"10px 0px";
+    status.style.marginTop=short?"3px":"6px";
+    inset.style.height=short?"7px":"10px";
+  }
+  let observer;
+  if(typeof ResizeObserver==="function"){
+    observer=new ResizeObserver(fitDock);
+    observer.observe(nameRow);observer.observe(box);
+  }else if(typeof window!=="undefined"&&window.addEventListener){
+    window.addEventListener("resize",fitDock);
+  }
+  function dispose(){
+    if(observer)observer.disconnect();
+    else if(typeof window!=="undefined"&&window.removeEventListener)window.removeEventListener("resize",fitDock);
+  }
   const settings=wrap();
   settings.style.display="none";
   let waiting=false,visible=false,epoch=0;
@@ -305,7 +319,7 @@ function mount(root,state,actions){
         if(epoch===current){checking=false;saved(false);}
       });
       focusOn(actions.demo?done:field);
-    }else{fitName();focusOn(gear);}
+    }else{fitDock();focusOn(gear);}
   }
   settings.addEventListener("keydown",e=>{
     if(!visible)return;
@@ -316,22 +330,22 @@ function mount(root,state,actions){
   });
   function update(){
     const s=state.source;
-    fitName();
+    scaleControl.sync();
     dims.textContent=s?s.width+" × "+s.height:"";
     if(state.image&&img.getAttribute("src")!==state.image)img.setAttribute("src",state.image);
     img.style.display=state.image?"flex":"none";
-    const mode=state.mode||"hd";
+    const mode=state.mode||"canvas";
     const j=s?planFor(s,state.scale,state.creativity,mode):null;
     const next=s?planFor(s,state.scale,state.creativity,nextMode(mode)):null;
     if(actions.canvasAvailable)actions.canvasAvailable(!!s&&!state.busy&&!planFor(s,state.scale,state.creativity,"canvas").blocked);
-    const alternate=!!(s&&(j.canvas||j.x!==next.x||j.y!==next.y));
+    // Equal pixel sizes can still represent different framing or crop behavior.
     const caption=j&&sizeName(j);
-    const prefix=j&&j.canvas?"Doc ":caption==="Full HD"?"FHD ":caption==="HD"?"HD ":"";
+    const prefix=mode==="canvas"?"OG ":mode==="fhd"?"FHD ":"HD ";
     sent.textContent=j?prefix+j.x+"×"+j.y:"—";
-    sent.title=!s?"Select a layer":alternate?"Switch to "+sizeName(next)+" "+next.x+"×"+next.y:"Original layer size";
+    sent.title=!s?"Select a layer":"Switch to "+sizeName(next)+" "+next.x+"×"+next.y;
     sent.setAttribute("aria-label",s?caption+" "+j.x+" × "+j.y+". "+sent.title:sent.title);
-    sent.setAttribute("aria-disabled",String(!alternate||state.busy));
-    sent.style.cursor=alternate?"pointer":"default";
+    sent.setAttribute("aria-disabled",String(!s||state.busy));
+    sent.style.cursor=s&&!state.busy?"pointer":"default";
     sent.style.backgroundColor=mode==="hd"?"rgba(65,145,255,.22)":"rgba(65,145,255,.36)";
     output.textContent=j?j.width+"×"+j.height:"—";
     price.textContent=j&&!j.blocked?"≈"+j.cost:"—";
@@ -350,9 +364,10 @@ function mount(root,state,actions){
     progress.style.display=state.busy?"flex":"none";
     const embedded=/^\d+\s*[×x]\s*\d+ PNG embedded$/.test(message);
     const notice=state.busy?"":message;
-    if(status.textContent!==notice)options.scrollTop=0;
+    if(status.textContent!==notice||!s)options.scrollTop=0;
     status.textContent=notice;status.title=notice;
     status.style.display=notice?"block":"none";
+    fitDock();
     status.style.color=embedded?"#98e5bb":"inherit";
   }
   update();

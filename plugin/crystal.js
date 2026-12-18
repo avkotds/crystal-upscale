@@ -7,9 +7,9 @@ const TIERS = [[4400000,5],[8800000,10],[17600000,20],[27500000,40],
 function price(pixels){
   return "$"+(TIERS.find(([limit])=>pixels<=limit)[1]/100).toFixed(2);
 }
-function plan(width,height,scale=2,creativity=8,cap=1280) {
+function plan(width,height,scale=1,creativity=8,cap=1280) {
   if (![width,height].every(n=>Number.isInteger(n)&&n>0)) throw Error("Choose a layer with visible pixels.");
-  if (![2,3,4].includes(scale)) throw Error("Choose 2×, 3× or 4×.");
+  if (![1,2,3,4].includes(scale)) throw Error("Choose 1×, 2×, 3× or 4×.");
   if (!Number.isFinite(creativity)||creativity<0||creativity>10) throw Error("Use creativity 0–10.");
   if(cap!==1280&&cap!==1920)throw Error("Choose HD or Full HD.");
   const ratio=Math.min(1,cap/Math.max(width,height));
@@ -23,7 +23,7 @@ function sizeIssue(job){
     return "Limit: 8,192 px per side and 36 MP. Lower scale or tap the size.";
   return "";
 }
-function planFor(s,scale,creativity,mode="hd"){
+function planFor(s,scale=1,creativity=8,mode="canvas"){
   // Accept the earlier boolean canvas flag for existing callers.
   if(typeof mode==="boolean")mode=mode?"canvas":"hd";
   if(!["hd","fhd","canvas"].includes(mode))throw Error("Choose an input size.");

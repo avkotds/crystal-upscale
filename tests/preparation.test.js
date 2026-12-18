@@ -45,7 +45,7 @@ function photoshop(fail){
   const ps=load("photoshop",{photoshop:{core,app,action,imaging},uxp:{storage:{localFileSystem,formats:{}}},
     "./crystal.js":{...api,inspectPNG:()=>{assert.ok(!locked);return {alpha:false};}}});
   const source=ps.source();
-  return {go:()=>ps.prepare(source,api.planFor(source,2,8)),status:()=>({registered,deleted,read,saved})};
+  return {go:()=>ps.prepare(source,api.planFor(source,2,8,"hd")),status:()=>({registered,deleted,read,saved})};
 }
 test("only the new document is registered and file I/O runs outside the modal",async()=>{
   const f=photoshop();await f.go();
@@ -166,7 +166,10 @@ function offCanvas(failure){
       stateLog.posted.push(JSON.parse(opt.body).input);
       return ok({status:"succeeded",id:"p",output:"https://replicate.delivery/sample.png"});
     }
-    if(url.endsWith("sample.png"))return {ok:true,arrayBuffer:async()=>png(scratch.width*2,scratch.height*2)};
+    if(url.endsWith("sample.png")){
+      const factor=stateLog.posted.at(-1).scale_factor;
+      return {ok:true,arrayBuffer:async()=>png(scratch.width*factor,scratch.height*factor)};
+    }
     if(opt.method==="DELETE")return {ok:true,status:204};
     throw Error("Unexpected request");
   };
@@ -182,13 +185,15 @@ function offCanvas(failure){
 test("Generate uses the full oversized Smart Object for HD and FHD and only Canvas warns about cropping",async()=>{
   const {ui,panel,state,stateLog,layer}=offCanvas();
   await flush();
-  assert.equal(ui.sent.textContent,"HD 1280×720");
+  assert.equal(ui.sent.textContent,"OG 1920×1080");
+  assert.equal(ui.scale.getAttribute("min"),"1");assert.equal(ui.scale.value,1);
+  ui.sent.click();assert.equal(ui.sent.textContent,"HD 1280×720");
+  ui.scale.value=2;ui.scale.dispatchEvent(new Event("input"));
   for(const [mode,display,cost] of [["hd","2560×1440","≈$0.05"],["fhd","3840×2160","≈$0.10"]]){
     assert.equal(state.mode,mode);assert.equal(ui.output.textContent,display);assert.equal(ui.price.textContent,cost);
     ui.go.click();await flush();assert.match(state.message,/PNG embedded/);ui.sent.click();
   }
-  assert.equal(state.mode,"hd");assert.equal(ui.go.disabled,false);
-  assert.equal(ui.warning.textContent,"");
+  assert.equal(state.mode,"canvas");assert.equal(ui.go.disabled,false);
   await panel.invokeMenu("canvas");assert.equal(state.mode,"canvas");
   assert.match(ui.warning.textContent,/7 px wider/);assert.equal(ui.go.disabled,false);
   ui.sent.click();assert.equal(state.mode,"hd");assert.equal(ui.warning.textContent,"");
@@ -200,11 +205,11 @@ test("Generate uses the full oversized Smart Object for HD and FHD and only Canv
   for(const payload of stateLog.posted)assert.deepEqual([payload.scale_factor,payload.creativity,payload.output_format],[2,8,"png"]);
   assert.deepEqual(layer.bounds,{left:-4,top:1,right:1923,bottom:1079});
   layer.id=15;panel.hide();panel.show();await flush();
-  assert.equal(state.mode,"hd");panel.destroy();
+  assert.equal(state.mode,"canvas");assert.equal(state.scale,1);assert.equal(ui.scale.value,1);panel.destroy();
 });
 for(const problem of ["clipped","hidden","wrongSize","noAlpha"])test("off-canvas preparation blocks "+problem+" before upload",async()=>{
   const {ui,stateLog,state,panel}=offCanvas(problem);
-  await flush();ui.sent.click();ui.go.click();await flush();
+  await flush();ui.sent.click();ui.sent.click();ui.go.click();await flush();
   assert.match(state.message,/Nothing uploaded/);
   assert.deepEqual(stateLog.sent,[]);panel.destroy();
 });
@@ -244,12 +249,14 @@ test("Save stays below the masked field and only confirms a matching read, inclu
 
 test("Canvas warns before Generate, crops only the upload, and leaves the source intact",async()=>{
   const {ui,panel,state,stateLog,layer}=offCanvas();
-  await flush();await panel.invokeMenu("canvas");
-  assert.equal(ui.price.textContent,"≈$0.10");assert.equal(ui.go.disabled,false);
+  await flush();assert.equal(state.mode,"canvas");
+  assert.equal(ui.price.textContent,"≈$0.05");assert.equal(ui.go.disabled,false);
   assert.equal(stateLog.posted.length,0);assert.match(ui.warning.textContent,/4 px on the left and 3 px on the right/);
   ui.go.click();await flush();assert.match(state.message,/PNG embedded/);
   assert.deepEqual(stateLog.sent,[[1920,1080,true]]);assert.deepEqual(stateLog.resizes,[]);
-  assert.equal(stateLog.posted.length,1);assert.deepEqual(layer.bounds,{left:-4,top:1,right:1923,bottom:1079});
+  assert.deepEqual(stateLog.placed,[[-4,1,1920,1080,"$0.05"]]);
+  assert.deepEqual(stateLog.posted.map(p=>[p.scale_factor,p.creativity,p.output_format]),[[1,8,"png"]]);
+  assert.deepEqual(layer.bounds,{left:-4,top:1,right:1923,bottom:1079});
   panel.destroy();
 });
 test("Empty canvas intersection stops before upload",async()=>{
@@ -304,4 +311,25 @@ test("A stale or clipped native width cannot hide the ellipsis",()=>{
   assert.ok(ui.name.textContent.length<=15);
   assert.equal(ui.name.title,original);assert.equal(state.source.name,original);
   panel.destroy();
+});
+
+test("4K starts at OG 1× and cycles through all modes even when the dimensions coincide",async()=>{
+  const {ui,panel,state,stateLog}=offCanvas();
+  await flush();
+  const resize=(w,h)=>Object.assign(state.source,{width:w,height:h,canvasWidth:w,canvasHeight:h,left:0,top:0});
+  resize(3840,2160);ui.update();
+  for(const [label,size,cost] of [["OG","3840×2160","$0.10"],["HD","1280×720","$0.05"],["FHD","1920×1080","$0.05"]]){
+    assert.equal(ui.sent.textContent,label+" "+size);assert.equal(ui.output.textContent,size);
+    assert.equal(ui.price.textContent,"≈"+cost);assert.equal(state.scale,1);
+    assert.equal(!!ui.warning.textContent,label!=="OG");ui.sent.click();
+  }
+  assert.equal(state.mode,"canvas");
+  ui.scale.value=3;ui.scale.dispatchEvent(new Event("change"));
+  assert.ok(ui.go.disabled);assert.match(ui.warning.textContent,/Limit/);
+  ui.sent.click();assert.equal(ui.go.disabled,false);assert.equal(ui.output.textContent,"3840×2160");
+  resize(800,600);ui.update();
+  for(const mode of ["fhd","canvas","hd"]){
+    ui.sent.click();assert.equal(state.mode,mode);assert.equal(ui.output.textContent,"2400×1800");
+  }
+  assert.deepEqual(stateLog.sent,[]);assert.deepEqual(stateLog.posted,[]);panel.destroy();
 });
