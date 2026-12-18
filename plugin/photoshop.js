@@ -73,22 +73,27 @@ function checkJob(s,job){
 }
 async function prepare(s,job){
   checkJob(s,job);
-  const folder=await fs.getTemporaryFolder();
-  const file=await folder.createFile("crystal-in-"+Date.now()+".png");
+  let file,step="create the temporary PNG";
   try{
+    const folder=await fs.getTemporaryFolder();
+    file=await folder.createFile("crystal-in-"+Date.now()+".png");
     const token=fs.createSessionToken(file);
     let offset=null;
+    step="start editing";
     const snapshot=await core.executeAsModal(async ctx=>{
+      step="read the selected layer";
       check(s);
       const doc=app.activeDocument;
       if(doc.selection && doc.selection.bounds) throw Error("Deselect the marquee before generating.");
       const info=await play({_obj:"get",_target:[{_ref:"layer",_id:s.layer}]});
       if(info.group) throw Error("Select an unclipped layer.");
+      step="copy the layer to a temporary document";
       const prior=new Set(Array.from(app.documents,d=>d.id));
       await play({_obj:"make",_target:[{_ref:"document"}],using:{_ref:"layer",_enum:"ordinal",_value:"targetEnum"},name:"Crystal input"});
       const scratch=app.activeDocument;
       if(prior.has(scratch.id))throw Error("Could not isolate the layer.");
       // The host closes this new document without saving on return, error or cancellation.
+      step="register the temporary document";
       await ctx.hostControl.registerAutoCloseDocument(scratch.id);
       if(scratch.layers.length!==1) throw Error("Could not isolate one layer.");
       if(job.canvas){
@@ -107,16 +112,19 @@ async function prepare(s,job){
         const outside=b=>b.left<0||b.top<0||b.right>scratch.width||b.bottom>scratch.height;
         let b=bounds();
         if(outside(b)){
+          step="reveal the off-canvas pixels";
           await scratch.revealAll();
           b=bounds();
           if(outside(b))throw Error("Off-canvas pixels unavailable. Upload stopped.");
         }
+        step="crop the temporary layer";
         if(b.left!==0||b.top!==0||scratch.width!==s.width||scratch.height!==s.height)
           await scratch.crop(b);
         const framed=bounds();
         if(framed.left!==0||framed.top!==0||scratch.width!==s.width||scratch.height!==s.height)
           throw Error("Layer bounds changed. Upload stopped.");
         if(job.frameWidth!==s.width||job.frameHeight!==s.height){
+          step="fit the layer to the output frame";
           if(scratch.layers[0].isBackgroundLayer)scratch.layers[0].isBackgroundLayer=false;
           await scratch.resizeCanvas(job.frameWidth,job.frameHeight);
           const pad=bounds();
@@ -127,15 +135,20 @@ async function prepare(s,job){
           offset={left:pad.left,top:pad.top};
         }
       }
+      step="read layer transparency";
       const mask=await captureMask(scratch);
+      step="resize the upload to "+job.x+"×"+job.y;
       if(!job.canvas&&(scratch.width!==job.x||scratch.height!==job.y)) await scratch.resizeImage(job.x,job.y);
       if(ctx.isCancelled)throw Error("Preparation cancelled.");
+      step="save the temporary PNG";
       await play({_obj:"save",as:{_obj:"PNGFormat",method:{_enum:"PNGMethod",_value:"quick"},
         PNGInterlaceType:{_enum:"PNGInterlaceType",_value:"PNGInterlaceNone"},compression:1},
         in:{_path:token,_kind:"local"},documentID:scratch.id,copy:true,lowerCase:true});
+      step="close the temporary document";
       return mask;
     },{commandName:"Prepare selected layer"});
     check(s);
+    step="read the temporary PNG";
     const input=await file.read(binary);
     const meta=inspectPNG(input,job.x,job.y);
     const mask=opacity(snapshot);
@@ -147,11 +160,14 @@ async function prepare(s,job){
     if(mask&&!meta.alpha)throw Error("Input PNG lost transparency. Upload stopped.");
     return {input,mask};
   }catch(error){
-    if(error.number===9)throw Error("Photoshop is busy. Finish the open command first.");
-    if(error.number===-128)throw Error("Preparation cancelled.");
-    throw error;
+    const code=error&&Number.isInteger(error.number)?error.number:null;
+    if(code===9)throw Error("Photoshop is busy. Finish the open command first.");
+    if(code===-128)throw Error("Preparation cancelled.");
+    const detail=error&&typeof error.message==="string"?error.message.trim():"";
+    if(detail&&!/^(?:request failed|photoshop command failed|unknown error|error)\.?$/i.test(detail))throw error;
+    throw Error("Photoshop couldn't "+step+(code===null?"":" ("+code+")")+".");
   }finally{
-    await file.delete().catch(()=>{});
+    if(file)await file.delete().catch(()=>{});
   }
 }
 async function stage(bytes,job){

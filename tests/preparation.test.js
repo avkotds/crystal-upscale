@@ -30,6 +30,7 @@ function photoshop(fail){
     if(c._obj==="make")app.activeDocument=fail==="wrong"?other:scratch;
     if(c._obj==="save"){
       assert.equal(c.documentID,13);assert.equal(c.copy,true);assert.equal(c.in._path,"session");
+      if(fail==="opaque")throw {message:"Request failed.",number:8800};
       if(fail==="save")return [{_obj:"error",message:"save failed"}];
       saved=true;
     }
@@ -50,7 +51,7 @@ test("only the new document is registered and file I/O runs outside the modal",a
   const f=photoshop();await f.go();
   assert.deepEqual(f.status(),{registered:13,deleted:true,read:true,saved:true});
 });
-for(const [mode,reason] of [["save",/save failed/],["cancel",/cancelled/],["wrong",/isolate/]]){
+for(const [mode,reason] of [["opaque",/save the temporary PNG \(8800\)/],["save",/save failed/],["cancel",/cancelled/],["wrong",/isolate/]]){
   test("preparation stops without reading a file on "+mode,async()=>{
     const f=photoshop(mode);await assert.rejects(f.go(),reason);
     assert.deepEqual(f.status(),{registered:mode==="wrong"?undefined:13,deleted:true,read:false,saved:false});
@@ -277,4 +278,30 @@ test("Long layer names end in an ellipsis without renaming the source or moving 
   available=90;ui.update();assert.ok(ui.name.textContent.endsWith("…"));
   state.source.name="Sky";ui.update();assert.equal(ui.name.textContent,"Sky");
   assert.equal(ui.name.title,"Sky");ui.dispose();
+});
+
+test("The stage stays visible in the action row and errors go above the options",()=>{
+  const f=offCanvas();
+  const {ui,state,panel}=f;
+  state.busy=true;state.message="Starting Crystal.";ui.update();
+  assert.equal(ui.go.style.display,"none");assert.equal(ui.go.disabled,true);
+  assert.equal(ui.progress.textContent,state.message);assert.equal(ui.progress.style.display,"flex");
+  state.busy=false;state.message="Nothing uploaded. Photoshop couldn't save the temporary PNG.";ui.update();
+  assert.equal(ui.options.children[0],ui.status);assert.equal(ui.status.textContent,state.message);
+  assert.equal(ui.options.scrollTop,0);assert.equal(ui.go.style.display,"flex");
+  assert.equal(ui.progress.style.display,"none");
+  state.message="2560 × 1440 PNG embedded";ui.update();
+  assert.equal(ui.status.textContent,state.message);
+  panel.destroy();
+});
+test("A stale or clipped native width cannot hide the ellipsis",()=>{
+  const {ui,state,panel}=offCanvas();
+  const original="Layer 2 • Crystal 2560×1440";
+  state.source.name=original;
+  ui.box.children[0].children[1].children[0].getBoundingClientRect=()=>({width:119});
+  ui.name.getBoundingClientRect=()=>({width:5});ui.update();
+  assert.match(ui.name.textContent,/^Layer 2.*…$/);
+  assert.ok(ui.name.textContent.length<=15);
+  assert.equal(ui.name.title,original);assert.equal(state.source.name,original);
+  panel.destroy();
 });

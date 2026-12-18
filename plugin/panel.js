@@ -25,6 +25,7 @@ function mount(root,state,actions){
     return b;
   };
   const box=wrap();
+  box.style.overflowY="hidden";
   const top=node(box,"div",{...row,borderRadius:"4px",backgroundColor:"rgba(56,142,255,0.13)",borderLeft:"3px solid #509cff",padding:"5px 6px"});
   const frame=node(top,"div",{...row,justifyContent:"center",backgroundColor:"#222222",borderRadius:"2px",width:"40px",height:"32px",overflow:"hidden"});
   const img=node(frame,"img",{width:"100%",height:"100%",objectFit:"contain"});
@@ -42,17 +43,18 @@ function mount(root,state,actions){
     if(full===lastName&&room===lastWidth)return;
     lastName=full;lastWidth=room;
     name.title=full;name.setAttribute("aria-label",full);
-    const limit=room>0?room-2:104;
+    // The native text rect can report the clipped width or the previous
+    // frame. Bound the prefix independently and reserve space for the ellipsis.
+    const limit=room>0?Math.max(0,room-12):94;
     function fits(value){
-      name.textContent=value;
-      const measured=room>0?width(name):0;
-      if(measured>0)return measured<=limit;
-      // A hidden or freshly mounted UXP panel can have no layout yet.
       let estimate=0;
-      for(const ch of value)estimate+=/[ilI.,' ]/.test(ch)?4:/[MW@…]|[^\x00-\x7f]/.test(ch)?13:8;
-      return estimate<=limit;
+      for(const ch of value){
+        estimate+=/[ilI.,' ]/.test(ch)?4:/[MW@…]|[^\x00-\x7f]/.test(ch)?14:8;
+        if(estimate>limit)return false;
+      }
+      return true;
     }
-    if(fits(labelText))return;
+    if(fits(labelText)){name.textContent=labelText;return;}
     const parts=typeof Intl!=="undefined"&&Intl.Segmenter?
       Array.from(new Intl.Segmenter(undefined,{granularity:"grapheme"}).segment(labelText),p=>p.segment):
       Array.from(labelText);
@@ -83,7 +85,11 @@ function mount(root,state,actions){
   gear.addEventListener("mouseenter",()=>{if(!state.busy)gear.style.backgroundColor="rgba(128,145,168,.28)";});
   gear.addEventListener("mouseleave",()=>{gear.style.backgroundColor="transparent";});
   gear.title="Settings";gear.setAttribute("aria-label","Settings");
-  const strip=node(box,"div",{...row,justifyContent:"space-between",padding:"10px 0px",borderBottom:"1px solid rgba(155,155,155,.33)"});
+  // Keep Generate reachable even in a short dock. Only the options scroll.
+  const options=node(box,"div",{...col,minHeight:"0px",flexShrink:1,overflowY:"auto",width:"100%"});
+  const status=text(options,"",{fontSize:"12px",marginTop:"6px",width:"100%",flexShrink:0,whiteSpace:"normal"});
+  status.setAttribute("role","status");status.setAttribute("aria-live","polite");
+  const strip=node(options,"div",{...row,justifyContent:"space-between",padding:"10px 0px",borderBottom:"1px solid rgba(155,155,155,.33)"});
   const sent=text(strip,"",{...label,fontSize:"11px",whiteSpace:"nowrap",padding:"4px 5px",borderRadius:"5px",cursor:"pointer",
     border:"1px solid transparent",backgroundColor:"rgba(65,145,255,.22)"});
   sent.setAttribute("role","button");sent.setAttribute("tabindex","0");
@@ -109,10 +115,10 @@ function mount(root,state,actions){
   const output=text(strip,"",{...label,fontSize:"11px",whiteSpace:"nowrap"});
   const price=text(strip,"",{...label,borderLeft:"1px solid rgba(155,155,155,.5)",paddingLeft:"6px"});
   strip.setAttribute("aria-live","polite");
-  const warning=text(box,"",{...mute,marginTop:"4px"});
+  const warning=text(options,"",{...mute,marginTop:"4px",flexShrink:0,width:"100%",whiteSpace:"normal"});
   warning.setAttribute("role","status");warning.setAttribute("aria-live","polite");
   function control(title,min,max,current,suffix,key){
-    const line=node(box,"div",{...row,marginTop:key==="scale"?"3px":"0px"});
+    const line=node(options,"div",{...row,marginTop:key==="scale"?"3px":"0px"});
     text(line,title,{width:"56px",fontSize:"12px"});
     const slider=node(line,"sp-slider",{...flex,width:"54px",margin:"0px 8px"});
     for(const [attr,v] of Object.entries({min,max,step:1,value:current,"aria-label":title})) slider.setAttribute(attr,String(v));
@@ -129,7 +135,9 @@ function mount(root,state,actions){
   const scale=control("Scale",2,4,state.scale,"×","scale");
   const slider=control("Creativity",0,10,state.creativity,"","creativity");
   const go=button(box,"Generate",()=>{if(!state.busy&&state.source&&!go.disabled)actions.generate();},{width:"100%",marginTop:"4px"},"cta");
-  const status=text(box,"",{...mute,textAlign:"center",marginTop:"7px"});
+  const progress=text(box,"",{...row,...label,height:"32px",marginTop:"4px",width:"100%",
+    borderRadius:"16px",backgroundColor:"rgba(65,145,255,.22)",justifyContent:"center",textAlign:"center"});
+  progress.setAttribute("role","status");progress.setAttribute("aria-live","polite");
   // A fixed spacer keeps the bottom inset visible at the end of a scrolling dock.
   node(box,"div",{height:"10px",flexShrink:0}).setAttribute("aria-hidden","true");
   const settings=wrap();
@@ -335,13 +343,20 @@ function mount(root,state,actions){
     gear.style.opacity=state.busy?"0.5":"1";
     scale.disabled=slider.disabled=state.busy;
     go.disabled=!!(state.busy||!s||j.blocked);
-    go.textContent=state.busy?"Working…":"Generate";
+    go.style.display=state.busy?"none":"flex";
     go.title=j&&!j.blocked?"Generate · estimated "+j.cost:"Generate";go.setAttribute("aria-label",go.title);
-    status.textContent=state.message||"";status.style.display=state.message?"flex":"none";
-    status.style.opacity=state.message?"1":"0.78";
+    const message=state.message||"";
+    progress.textContent=state.busy?(message||"Preparing…"):"";
+    progress.style.display=state.busy?"flex":"none";
+    const embedded=/^\d+\s*[×x]\s*\d+ PNG embedded$/.test(message);
+    const notice=state.busy?"":message;
+    if(status.textContent!==notice)options.scrollTop=0;
+    status.textContent=notice;status.title=notice;
+    status.style.display=notice?"block":"none";
+    status.style.color=embedded?"#98e5bb":"inherit";
   }
   update();
   function resetSettings(){field.value="";reveal(false);saveState();if(!waiting){visible=false;epoch++;checking=false;settings.style.display="none";box.style.display="flex";}}
-  return {dispose,name,resetSettings,update,go,scale,slider,box,gear,cog,toggle,settings,field,done,save,savedLabel,verify,forget,check,billing,feedback,sent,output,price,more,secondary,warning,version,icon,dots};
+  return {dispose,name,status,progress,options,resetSettings,update,go,scale,slider,box,gear,cog,toggle,settings,field,done,save,savedLabel,verify,forget,check,billing,feedback,sent,output,price,more,secondary,warning,version,icon,dots};
 }
 module.exports={mount};

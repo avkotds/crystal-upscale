@@ -48,7 +48,7 @@ async function generate(resume){
   if(state.busy) return;
   if(resume&&!pending){message("No job to resume.");return;}
   if(!resume&&pending){message("Resume the previous job or dismiss it in the menu.");return;}
-  state.busy=true;
+  state.busy=true;state.message=resume?"Resuming…":"Preparing…";
   if(timer)clearTimeout(timer);
   update();
   let attempted=false,finished=false,preparing=false,note="";
@@ -84,7 +84,7 @@ async function generate(resume){
     await ps.place(s,job,last,mask);
     note=job.width+" × "+job.height+" PNG embedded";
   }catch(e){
-    const reason=String(e.message||"Request failed.").slice(0,150);
+    const reason=String(e&&e.message||"Request failed.").slice(0,150);
     note=preparing?"Nothing uploaded. "+reason:
       finished?"PNG ready. Use Save last PNG in the menu. "+reason:
       pending?"Resume from the menu. "+reason:
