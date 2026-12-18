@@ -1,5 +1,5 @@
 const test=require("node:test"),assert=require("node:assert/strict");
-const {createSettings,VERSION,newer,RELEASES}=require("../plugin/settings.js");
+const {createSettings,VERSION,newer}=require("../plugin/settings.js");
 function fixture(handler){
  let data,opened;
  const secure={getItem:async()=>data,setItem:async(_,v)=>{data=Buffer.from(v);},removeItem:async()=>{data=undefined;}};
@@ -20,12 +20,13 @@ test("secure store round trip, non-billable verification, GitHub gets no token",
  });
  await actions.save("fake-token");assert.equal(await actions.read(),"fake-token");
  await actions.save("test-replacement");assert.equal(requests.length,0);
- assert.match(await actions.verify(),/verified/);assert.match(await actions.check(),/0.5.0/);
+ assert.match(await actions.verify(),/verified/);assert.match(await actions.check(),/failed verification/);
  assert.equal(requests[0].url,"https://api.replicate.com/v1/account");
  assert.equal(requests[0].options.headers.Authorization,"Bearer test-replacement");
- assert.ok(requests.every(x=>x.options.method==="GET"&&x.options.redirect==="error"));
+ assert.ok(requests.every(x=>x.options.method==="GET"));
+ assert.equal(requests[0].options.redirect,"error");assert.equal(requests[1].options.redirect,"manual");
  assert.equal(requests[1].options.headers.Authorization,undefined);
- assert.equal(opened(),undefined);await actions.open();assert.equal(opened(),RELEASES);
+ assert.equal(opened(),undefined);
  await actions.forget();assert.equal(await actions.read(),"");
 });
 test("missing release, rate limit, offline and request errors avoid leaking secrets",async()=>{

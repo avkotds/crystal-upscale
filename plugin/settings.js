@@ -1,15 +1,7 @@
 "use strict";
-const VERSION="0.4.7";
-const REPO="avkotds/crystal-upscale";
-const RELEASES="https://github.com/"+REPO+"/releases";
+const VERSION="0.4.8";
+const {newer,update}=require("./update.js");
 const KEY="crystal.replicate";
-function newer(a,b){
-  const valid=/^v?(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
-  if(!valid.test(a)||!valid.test(b))throw Error("Unexpected version");
-  const left=a.match(valid).slice(1).map(Number),right=b.match(valid).slice(1).map(Number);
-  const diff=left.findIndex((v,i)=>v!==right[i]);
-  return diff>=0&&left[diff]>right[diff];
-}
 async function timed(request,url,options){
   let timer;
   try{
@@ -17,7 +9,7 @@ async function timed(request,url,options){
       new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Timeout")),9000);})]);
   }finally{clearTimeout(timer);}
 }
-function createSettings(secure,shell,request=fetch){
+function createSettings(secure,shell,request=fetch,storage){
   async function read(){
     const bytes=await secure.getItem(KEY);
     return bytes?String.fromCharCode(...new Uint8Array(bytes)):"";
@@ -47,24 +39,12 @@ function createSettings(secure,shell,request=fetch){
       return r.ok?"Token verified.":"Replicate unavailable. Try later.";
     }catch(_){return "Could not verify. Check your connection.";}
   }
-  async function check(){
-    try{
-      const r=await timed(request,"https://api.github.com/repos/"+REPO+"/releases/latest",
-        {method:"GET",headers:{Accept:"application/vnd.github+json"},redirect:"error"});
-      if(r.status===404)return "No public release yet.";
-      if(r.status===403||r.status===429)return "GitHub limit reached. Try later.";
-      if(!r.ok)throw Error();
-      const release=await r.json();
-      if(release.draft||release.prerelease||typeof release.tag_name!=="string") throw Error();
-      return newer(release.tag_name,VERSION)?"Update "+release.tag_name+" available.":"Up to date.";
-    }catch(_){return "Update check unavailable.";}
-  }
-  async function open(){
-    try{
-      const err=await shell.openExternal(RELEASES,"Review the Crystal Upscale release and choose whether to install it.");
-      if(err)throw Error();
-      return "Review the CCX in Creative Cloud before installing.";
-    }catch(_){return "Could not open the release page.";}
+  let updating=false;
+  async function check(progress){
+    if(updating)return "Update in progress.";
+    updating=true;
+    try{return await update({version:VERSION,request,storage,shell,progress});}
+    finally{updating=false;}
   }
   async function billing(){
     try{
@@ -73,6 +53,6 @@ function createSettings(secure,shell,request=fetch){
       return "";
     }catch(_){return "Could not open Billing.";}
   }
-  return {read,save,forget,verify,check,open,billing};
+  return {read,save,forget,verify,check,billing};
 }
-module.exports={createSettings,VERSION,newer,RELEASES};
+module.exports={createSettings,VERSION,newer};

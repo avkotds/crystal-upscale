@@ -2,7 +2,7 @@
 const {entrypoints,storage,shell}=require("uxp");
 const {action}=require("photoshop");
 const api=require("./crystal.js"), ps=require("./photoshop.js"), panel=require("./panel.js");
-const settings=require("./settings.js").createSettings(storage.secureStorage,shell);
+const settings=require("./settings.js").createSettings(storage.secureStorage,shell,fetch,storage);
 const state={source:null,mode:"hd",scale:2,creativity:8,image:"",message:"",busy:false};
 let root,ui,last,pending,timer,active=false,preview=Promise.resolve(),revision=0;
 function update(){if(ui) ui.update();}

@@ -6,7 +6,7 @@ function load(name,deps){
   const code=fs.readFileSync(require.resolve("../plugin/"+name+".js"),"utf8");
   vm.runInNewContext(code,{module:mod,require:id=>{
     assert.ok(id in deps,"Unexpected import "+id);return deps[id];
-  },setTimeout,clearTimeout,Uint8Array,document:{createElement:()=>new Element()}},{filename:name+".js"});
+  },setTimeout,clearTimeout,Uint8Array,fetch:()=>{throw Error("No network");},document:{createElement:()=>new Element()}},{filename:name+".js"});
   return mod.exports;
 }
 function photoshop(fail){

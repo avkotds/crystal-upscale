@@ -8,10 +8,10 @@ Upscale one layer with [Crystal Upscaler on Replicate](https://replicate.com/phi
 
 1. Install Adobe Creative Cloud Desktop and Photoshop 25 or newer. Windows with Photoshop 28.0.1 is the tested configuration. macOS and earlier Photoshop releases are unverified.
 2. Open the [latest release](https://github.com/avkotds/crystal-upscale/releases/latest). Download the **.ccx** installer and **SHA256SUMS.txt**. The automatically generated source archives are for developers.
-3. Compare the installer’s SHA-256 with the checksum. For example, run the following in PowerShell from your download folder for version 0.4.7.
+3. Compare the installer’s SHA-256 with the checksum. For example, run the following in PowerShell from your download folder for version 0.4.8.
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\Crystal-Upscale-0.4.7.ccx
+   Get-FileHash -Algorithm SHA256 .\Crystal-Upscale-0.4.8.ccx
    ```
 4. Double-click the CCX. Review the independent developer notice and permissions in Creative Cloud, then confirm installation. [Adobe’s installation guide](https://developer.adobe.com/uxp/guides/how-to/distribution/independent-distribution/) explains this distribution method.
 5. Open **Plugins → Crystal Upscale** in Photoshop. In the gear menu, paste your own [Replicate API token](https://replicate.com/account/api-tokens) and select **Save** below the field. **Token saved** appears after a matching read from secure storage and returns when you reopen Settings. Type a replacement to bring back Save. The three-dot menu lets you verify or forget the stored token. Verification checks authentication only.
@@ -46,13 +46,17 @@ The plugin limits sources to 36 megapixels and 16,384 pixels per side, and outpu
 
 ## Update
 
-In Settings, click the green **Version** control. The plugin anonymously requests the latest stable GitHub release. If a newer version is available, click **Releases**, verify its checksum and install its CCX through Creative Cloud. Keep the existing installation in place. Restart Photoshop if it still shows an older version. Updates are manual.
+If you're running 0.4.7 or earlier, use the manual installation steps above once to get 0.4.8 or later. Keep the existing plugin installed.
+
+In 0.4.8 and later, click the green **Version** control in Settings. If a newer stable version exists, the plugin checks the published SHA-256 list and its detached project signature, downloads the CCX into temporary storage, checks the file again and asks Photoshop to open it. No browser download is required. Photoshop can show **Request For Permission** first. Review the file and click **Allow**. Photoshop may offer **Remember my choice**. Review and confirm the replacement in Creative Cloud. You can cancel in either app. Save your work and reopen Photoshop if it still shows the old version.
+
+The updater accepts stable releases from this repository and publisher only. Missing signatures, unexpected download locations, corrupt files and oversized packages stop the update. The project signature is independent of Adobe's installation checks. The plugin never approves a prompt or relaunches Photoshop.
 
 The independent package ID is `com.avkotds.crystalupscale`. The token is stored locally using [Adobe UXP secureStorage](https://developer.adobe.com/photoshop/uxp/2022/uxp-api/reference-js/modules/uxp/key-value-storage/secure-storage). Keep a secure recovery method. Removing the plugin, resetting storage, switching machines or changing plugin IDs can require another sign-in. Forgetting the local token does not revoke it at Replicate.
 
 ## Privacy
 
-The plugin sends the PNG, which may include image metadata, and prediction settings directly to Replicate. Authentication is limited to its API. The original model output is downloaded from Replicate’s delivery domains. The plugin requests temporary upload deletion after completion. Replicate controls its own retention. Temporary files can remain locally. The update check contacts GitHub without the token or image. There is no project-operated proxy or analytics endpoint. Never post a token, private image or signed download URL in an issue.
+The plugin sends the PNG, which may include image metadata, and prediction settings directly to Replicate. Authentication is limited to its API. The original model output is downloaded from Replicate’s delivery domains. The plugin requests temporary upload deletion after completion. Replicate controls its own retention. Temporary files can remain locally. Updates use the public GitHub API and its release asset host without the Replicate token or layer data. There is no project-operated proxy or analytics endpoint. Never post a token, private image or signed download URL in an issue.
 
 ## Verification and development
 
@@ -61,6 +65,14 @@ Windows verification for 0.4.6 used Creative Cloud’s [Unified Plugin Installer
 A separate instrumented 0.4.6 Developer Tools run used the same plugin JavaScript and a programmatic click on the native Generate button. One real 2× prediction with Creativity 8 sent a synthetic 1280 × 720 PNG and returned a 2560 × 1440 PNG. Photoshop’s exported Smart Object contents were byte-identical to the download. The original layer’s pixel hash was unchanged.
 
 Run `npm test` with Node.js 22.15+ for the offline suite. It requires no npm dependencies or account. For development, load `plugin/manifest.json` in Adobe UXP Developer Tools on a separate test profile. Package the `plugin` folder with Adobe’s Package command. Keep test files and credentials outside it.
+
+### Release maintainers
+
+Only distribute the reviewed CCX together with `SHA256SUMS.txt` and binary `SHA256SUMS.txt.sig`. The installer must be called `Crystal-Upscale-X.Y.Z.ccx`, with a matching stable `vX.Y.Z` tag. Publish the three files together under the repository owner. The signature covers exactly one ASCII line containing the lowercase SHA-256, two spaces, the versioned CCX filename and a final LF.
+
+The maintainer uses PowerShell 7 on Windows with `scripts/sign-release.ps1 -KeyFile <private-path> -Installer <reviewed-ccx>`. This checks the installed package ID, version and file contents against the reviewed plugin directory before signing. The signing material stays outside the worktree, protected by Windows DPAPI for its owning Windows profile. End users never run the script. Preserve a secure recovery plan before public distribution. Losing the signing identity requires a manual upgrade to trust a replacement. Never commit or distribute private keys.
+
+The updater requests manual redirects. Photoshop 28.0.1 on Windows follows GitHub asset redirects internally. It exposes the final URL but can hide intermediate hops. The plugin checks the exact API endpoint and reported final HTTPS location, including the repository asset path, before reading bytes. It verifies the project signature with the pinned RSA-3072 public key and validates file hashes independently.
 
 ## License
 

@@ -79,7 +79,7 @@ function mount(root,state,actions){
   const status=text(box,"",{...mute,textAlign:"center",marginTop:"7px"});
   const settings=wrap();
   settings.style.display="none";
-  let waiting=false,visible=false,canOpen=false,epoch=0;
+  let waiting=false,visible=false,epoch=0;
   function focusOn(el){
     setTimeout(()=>{if(el&&el.focus)el.focus();},30);
   }
@@ -126,16 +126,12 @@ function mount(root,state,actions){
   const versionName="Version "+VERSION;
   function checkUpdates(){return perform(async()=>{
     reveal(false);
-    if(canOpen)return actions.settings.open();
-    setUpdateLabel("Checking…");
-    const result=await actions.settings.check();
-    canOpen=result.startsWith("Update v")||/^Update [0-9]/.test(result)||result.startsWith("No public");
-    setUpdateLabel(canOpen?"Releases ↗":versionName);
-    return result;
+    try{return await actions.settings.check(setUpdateLabel);}
+    finally{setUpdateLabel(versionName);}
   });}
   function setUpdateLabel(v){
     version.textContent=v;icon.style.display=v===versionName?"flex":"none";
-    check.title=canOpen?"Open releases":"Check for updates · v"+VERSION;
+    check.title="Check for updates and open the verified installer · v"+VERSION;
     check.setAttribute("aria-label",check.title);
   }
   setUpdateLabel(versionName);
@@ -236,7 +232,7 @@ function mount(root,state,actions){
     field.value="";feedback.textContent="";feedback.style.display="none";
     settings.style.display=visible?"flex":"none";box.style.display=visible?"none":"flex";
     if(visible){
-      checking=true;canOpen=false;setUpdateLabel(versionName);saved(false);
+      checking=true;setUpdateLabel(versionName);saved(false);
       actions.settings.read().then(v=>{
         if(epoch===current){checking=false;saved(!!v);}
       }).catch(()=>{
