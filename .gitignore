@@ -1,0 +1,8 @@
+node_modules/
+.uxprc
+.local/
+.env*
+*.ccx
+*.zip
+*.log
+.DS_Store

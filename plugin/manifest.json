@@ -1,0 +1,102 @@
+{
+  "manifestVersion": 5,
+  "id": "com.avkotds.crystalupscale",
+  "name": "Crystal Upscale",
+  "version": "0.4.6",
+  "main": "index.js",
+  "host": {
+    "app": "PS",
+    "minVersion": "25.0.0",
+    "data": {
+      "apiVersion": 2,
+      "loadEvent": "use"
+    }
+  },
+  "requiredPermissions": {
+    "network": {
+      "domains": [
+        "https://api.replicate.com",
+        "https://replicate.delivery",
+        "https://*.replicate.delivery",
+        "https://api.github.com"
+      ]
+    },
+    "launchProcess": {
+      "schemes": [
+        "https"
+      ]
+    }
+  },
+  "entrypoints": [
+    {
+      "type": "panel",
+      "id": "crystal",
+      "label": {
+        "default": "Crystal Upscale"
+      },
+      "minimumSize": {
+        "width": 240,
+        "height": 212
+      },
+      "preferredDockedSize": {
+        "width": 280,
+        "height": 244
+      },
+      "preferredFloatingSize": {
+        "width": 298,
+        "height": 250
+      },
+      "icons": [
+        {
+          "width": 23,
+          "height": 23,
+          "path": "icons/dock-dark.png",
+          "scale": [
+            1,
+            1.25,
+            1.5,
+            2
+          ],
+          "theme": [
+            "darkest",
+            "dark",
+            "medium"
+          ]
+        },
+        {
+          "width": 23,
+          "height": 23,
+          "path": "icons/dock-light.png",
+          "scale": [
+            1,
+            1.25,
+            1.5,
+            2
+          ],
+          "theme": [
+            "light",
+            "lightest"
+          ]
+        }
+      ]
+    }
+  ],
+  "icons": [
+    {
+      "width": 48,
+      "height": 48,
+      "path": "icons/crystal.png",
+      "scale": [
+        1,
+        2
+      ],
+      "theme": [
+        "darkest",
+        "dark",
+        "medium",
+        "light",
+        "lightest"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,253 @@
+"use strict";
+const {planFor}=require("./crystal.js");
+const {VERSION}=require("./settings.js");
+function mount(root,state,actions){
+  root.innerHTML="";
+
+  function node(parent,tag,style={},value=""){
+    const el=document.createElement(tag);
+    Object.assign(el.style,style);
+    if(value) el.textContent=value;
+    parent.appendChild(el);
+    return el;
+  }
+  const row={display:"flex",flexDirection:"row",alignItems:"center",flexShrink:0};
+  const col={display:"flex",flexDirection:"column",flexShrink:0};
+  const flex={flexGrow:1,flexShrink:1,minWidth:"0px"};
+  const mute={fontSize:"11px",opacity:"0.78"};
+  const label={fontSize:"12px",fontWeight:"bold"};
+  const text=(p,v,style={})=>node(p,"sp-body",{margin:"0px",...style},v);
+  const wrap=()=>node(root,"div",{...col,padding:"10px",overflowY:"auto",width:"100%",height:"100%"});
+  const button=(p,v,fn,style={},variant="secondary")=>{
+    const b=node(p,"sp-button",{flexShrink:0,...style},v);
+    b.setAttribute("variant",variant);b.setAttribute("aria-label",v);
+    b.setAttribute("tabindex","0");b.addEventListener("click",fn);
+    return b;
+  };
+  const box=wrap();
+  const top=node(box,"div",{...row,borderRadius:"4px",backgroundColor:"rgba(56,142,255,0.13)",borderLeft:"3px solid #509cff",padding:"5px 6px"});
+  const frame=node(top,"div",{...row,justifyContent:"center",backgroundColor:"#222222",borderRadius:"2px",width:"40px",height:"32px",overflow:"hidden"});
+  const img=node(frame,"img",{width:"100%",height:"100%",objectFit:"contain"});
+  const details=node(top,"div",{...col,...flex,margin:"0px 5px 0px 8px"});
+  const name=text(details,"",{...label,whiteSpace:"nowrap",textOverflow:"ellipsis",overflow:"hidden"});
+  const dims=text(details,"",mute);
+  const gear=button(top,"⚙",()=>toggle(true),{width:"36px",minWidth:"34px",fontSize:"17px"});
+  gear.title="Settings";gear.setAttribute("aria-label","Settings");
+  const strip=node(box,"div",{...row,justifyContent:"space-between",padding:"10px 0px",borderBottom:"1px solid rgba(155,155,155,.33)"});
+  const sent=text(strip,"",{...label,padding:"4px 6px",borderRadius:"5px",cursor:"pointer",
+    border:"1px solid transparent",backgroundColor:"rgba(65,145,255,.22)"});
+  sent.setAttribute("role","button");sent.setAttribute("tabindex","0");
+  function toggleSize(){
+    if(!state.source||state.busy)return;
+    state.canvas=!state.canvas;state.message="";update();
+  }
+  sent.addEventListener("click",toggleSize);
+  sent.addEventListener("keydown",e=>{
+    if(e.key==="Enter"||e.key===" "){e.preventDefault();if(!e.repeat)toggleSize();}
+  });
+  sent.addEventListener("focus",()=>{sent.style.borderColor="#9acbff";});
+  sent.addEventListener("blur",()=>{sent.style.borderColor="transparent";});
+  text(strip,"→",{fontSize:"14px",opacity:.85});
+  const output=text(strip,"",label);
+  const price=text(strip,"",{...label,borderLeft:"1px solid rgba(155,155,155,.5)",paddingLeft:"6px"});
+  strip.setAttribute("aria-live","polite");
+  const warning=text(box,"",{...mute,marginTop:"4px"});
+  function control(title,min,max,current,suffix,key){
+    const line=node(box,"div",{...row,marginTop:key==="scale"?"3px":"0px"});
+    text(line,title,{width:"56px",fontSize:"12px"});
+    const slider=node(line,"sp-slider",{...flex,width:"54px",margin:"0px 8px"});
+    for(const [attr,v] of Object.entries({min,max,step:1,value:current,"aria-label":title})) slider.setAttribute(attr,String(v));
+    slider.value=current;
+    const value=text(line,current+suffix,{...label,width:"22px",textAlign:"right"});
+    function adjust(){
+      const n=Number(slider.value);
+      if(state.busy||!Number.isInteger(n)||n<min||n>max)return;
+      state[key]=n;value.textContent=n+suffix;state.message="";update();
+    }
+    slider.addEventListener("input",adjust);slider.addEventListener("change",adjust);
+    return slider;
+  }
+  const scale=control("Scale",2,4,state.scale,"×","scale");
+  const slider=control("Creativity",0,10,state.creativity,"","creativity");
+  const go=button(box,"Generate",()=>{if(!state.busy&&state.source&&!go.disabled)actions.generate();},{width:"100%",marginTop:"4px"},"cta");
+  const status=text(box,"",{...mute,textAlign:"center",marginTop:"7px"});
+  const settings=wrap();
+  settings.style.display="none";
+  let waiting=false,visible=false,canOpen=false,epoch=0;
+  function focusOn(el){
+    setTimeout(()=>{if(el&&el.focus)el.focus();},30);
+  }
+  function link(p,caption,fn){
+    const el=text(p,caption,{fontSize:"12px",cursor:"pointer",padding:"4px 1px",textDecoration:"underline"});
+    el.setAttribute("role","button");el.setAttribute("aria-label",caption);el.setAttribute("tabindex","0");
+    el.addEventListener("click",fn);
+    el.addEventListener("keydown",event=>{
+      if(event.key==="Enter"||event.key===" "){event.preventDefault();fn();}
+    });
+    el.addEventListener("focus",()=>{el.style.backgroundColor="rgba(56,142,255,0.3)";});
+    el.addEventListener("blur",()=>{el.style.backgroundColor="transparent";});
+    return el;
+  }
+  const between={...row,justifyContent:"space-between"};
+  settings.style.height="auto";
+  const bar=node(settings,"div",between);
+  const done=button(bar,"Back",()=>toggle(false),{width:"64px",minWidth:"64px"});
+  done.title="Back to upscale (Esc)";
+  const cluster=node(bar,"div",row);
+  function headerAction(width,fill,handler){
+    const el=node(cluster,"div",{...row,width,height:"32px",justifyContent:"center",borderRadius:"16px",
+      border:"2px solid transparent",cursor:"pointer",backgroundColor:fill});
+    el.setAttribute("role","button");el.setAttribute("tabindex","0");
+    el.addEventListener("focus",()=>{el.style.borderColor="#9acbff";});
+    el.addEventListener("blur",()=>{el.style.borderColor="transparent";});
+    el.addEventListener("click",handler);
+    el.addEventListener("keydown",event=>{
+      if(event.key==="Enter"||event.key===" "){event.preventDefault();if(!event.repeat)handler();}
+    });
+    return el;
+  }
+  const more=headerAction("32px","rgba(145,145,145,0.22)",()=>{if(!waiting)reveal(!expanded,true);});
+  more.title="Token actions";more.setAttribute("aria-label","Token actions");
+  more.setAttribute("aria-expanded","false");more.setAttribute("aria-haspopup","menu");
+  Object.assign(more.style,{marginRight:"4px",display:"none"});
+  const dots=[0,1,2].map(i=>node(more,"div",{width:"3px",height:"3px",borderRadius:"2px",
+    backgroundColor:"#fff",marginLeft:i?"3px":"0px"}));
+  const check=headerAction("112px","rgba(25,135,82,0.5)",checkUpdates);
+  const icon=node(check,"img",{width:"14px",height:"14px",marginRight:"5px"});
+  icon.setAttribute("alt","");icon.setAttribute("aria-hidden","true");
+  icon.setAttribute("src","icons/refresh.svg");
+  const version=text(check,"",{...label,color:"#fff"});
+  const versionName="Version "+VERSION;
+  function checkUpdates(){return perform(async()=>{
+    reveal(false);
+    if(canOpen)return actions.settings.open();
+    setUpdateLabel("Checking…");
+    const result=await actions.settings.check();
+    canOpen=result.startsWith("Update v")||/^Update [0-9]/.test(result)||result.startsWith("No public");
+    setUpdateLabel(canOpen?"Releases ↗":versionName);
+    return result;
+  });}
+  function setUpdateLabel(v){
+    version.textContent=v;icon.style.display=v===versionName?"flex":"none";
+    check.title=canOpen?"Open releases":"Check for updates · v"+VERSION;
+    check.setAttribute("aria-label",check.title);
+  }
+  setUpdateLabel(versionName);
+  const secondary=node(settings,"div",{...row,justifyContent:"center",display:"none",marginTop:"6px",padding:"3px",borderRadius:"5px",backgroundColor:"rgba(90,145,214,.12)"});
+  secondary.setAttribute("role","menu");secondary.setAttribute("aria-label","Token actions");
+  const entry=node(settings,"div",{...row,marginTop:"12px"});
+  const field=node(entry,"sp-textfield",{...flex,width:"90px",margin:"0px 6px 0px 0px"});
+  field.setAttribute("type","password");
+  field.setAttribute("aria-label","Replicate API token");
+  field.setAttribute("placeholder","Replicate API token");
+  if(actions.demo)field.disabled=true;
+  const save=button(entry,"Save",saveKey,{minWidth:"62px",width:"68px"},"cta");
+  save.setAttribute("aria-live","polite");
+  let expanded=false,hasKey=false,noteTimer;
+  function reveal(show,focus=false){
+    expanded=hasKey&&show;
+    secondary.style.display=expanded?"flex":"none";
+    more.setAttribute("aria-expanded",String(expanded));
+    if(focus)focusOn(expanded?verify:more);
+  }
+  function saveState(caption="Save",announcement="Save token"){
+    if(noteTimer)clearTimeout(noteTimer);
+    save.textContent=caption;save.setAttribute("aria-label",announcement);
+    if(caption!=="Save")noteTimer=setTimeout(()=>saveState(),1700);
+  }
+  function saved(on){
+    hasKey=on;
+    more.style.display=on?"flex":"none";
+    reveal(false);
+  }
+  field.addEventListener("focus",()=>reveal(false));
+  field.addEventListener("input",()=>saveState());
+  async function perform(fn){
+    if(waiting||!visible)return;
+    const current=++epoch;
+    waiting=true;save.disabled=true;check.setAttribute("aria-disabled","true");
+    feedback.textContent="";feedback.style.display="none";
+    try{
+      const note=await fn();
+      if(current===epoch && visible && note){feedback.textContent=note;feedback.style.display="flex";}
+    }catch(_){
+      if(current===epoch&&visible){feedback.textContent="Check token or storage.";feedback.style.display="flex";}
+    }finally{
+      waiting=false;save.disabled=false;check.setAttribute("aria-disabled","false");
+    }
+  }
+  function saveKey(){
+    return perform(async()=>{
+      const value=field.value||"";field.value="";saveState();
+      if(!actions.demo&&!value.trim()){focusOn(field);return "Paste a token first.";}
+      await actions.settings.save(value);saved(true);saveState("Saved","Token saved");return "";
+    });
+  }
+  const verify=link(secondary,"Verify",()=>perform(async()=>{
+    reveal(false,true);
+    const answer=await actions.settings.verify();
+    if(answer==="Token verified."){saveState("✓","Token verified");return "";}
+    return answer;
+  }));
+  const forget=link(secondary,"Forget",()=>perform(async()=>{
+    field.value="";await actions.settings.forget();saved(false);saveState();focusOn(actions.demo?done:field);return "";
+  }));
+  forget.style.marginLeft="24px";
+  for(const item of [verify,forget])item.setAttribute("role","menuitem");
+  secondary.addEventListener("keydown",e=>{
+    if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)){
+      e.preventDefault();focusOn(document.activeElement===verify?forget:verify);
+    }
+  });
+  const feedback=text(settings,"",{fontSize:"11px",marginTop:"5px"});
+  feedback.setAttribute("aria-live","polite");
+  const footer=node(settings,"div",{...row,justifyContent:"center",marginTop:"12px"});
+  const billing=link(footer,"Billing ↗",()=>perform(()=>{reveal(false);return actions.settings.billing();}));
+  function toggle(opening){
+    if(state.busy)return;
+    visible=opening;reveal(false);saveState();
+    const current=++epoch;
+    field.value="";feedback.textContent="";feedback.style.display="none";
+    settings.style.display=visible?"flex":"none";box.style.display=visible?"none":"flex";
+    if(visible){
+      canOpen=false;setUpdateLabel(versionName);saved(false);
+      actions.settings.read().then(v=>{if(epoch===current)saved(!!v);}).catch(()=>{if(epoch===current)saved(false);});
+      focusOn(actions.demo?done:field);
+    }else focusOn(gear);
+  }
+  settings.addEventListener("keydown",e=>{
+    if(!visible)return;
+    if(e.key==="Escape"||e.keyCode===27){e.preventDefault();if(expanded)reveal(false,true);else toggle(false);}
+  });
+  field.addEventListener("keydown",e=>{
+    if(e.key==="Enter"||e.keyCode===13){e.preventDefault();saveKey();}
+  });
+  function update(){
+    const s=state.source;
+    name.textContent=s?s.name:"Select a layer";name.title=name.textContent;
+    dims.textContent=s?s.width+" × "+s.height:"";
+    if(state.image&&img.getAttribute("src")!==state.image)img.setAttribute("src",state.image);
+    img.style.display=state.image?"flex":"none";
+    const j=s?planFor(s,state.scale,state.creativity,state.canvas):null;
+    sent.textContent=j?j.x+"×"+j.y:"—";
+    sent.title=!s?"Select a layer":state.canvas?"Use capped layer size":"Use original canvas · "+s.canvasWidth+"×"+s.canvasHeight;
+    sent.setAttribute("aria-label",sent.title);sent.setAttribute("aria-pressed",String(!!state.canvas));
+    sent.setAttribute("aria-disabled",String(!s||state.busy));
+    sent.style.backgroundColor=state.canvas?"rgba(65,145,255,.44)":"rgba(65,145,255,.22)";
+    output.textContent=j?j.width+"×"+j.height:"—";
+    price.textContent=j&&!j.blocked?"≈"+j.cost:"—";
+    price.title="Estimated prediction cost";
+    const smaller=j&&Math.max(j.width,j.height)<Math.max(s.width,s.height);
+    warning.textContent=!j?"":j.blocked||(smaller?"Output is smaller than the source.":"");
+    warning.style.display=warning.textContent?"flex":"none";
+    gear.disabled=scale.disabled=slider.disabled=state.busy;
+    go.disabled=!!(state.busy||!s||j.blocked);
+    go.textContent=state.busy?"Working…":"Generate";
+    go.title=j&&!j.blocked?"Generate · estimated "+j.cost:"Generate";go.setAttribute("aria-label",go.title);
+    status.textContent=state.message||"";status.style.display=state.message?"flex":"none";
+    status.style.opacity=state.message?"1":"0.78";
+  }
+  update();
+  return {update,go,scale,slider,box,gear,toggle,settings,field,done,save,verify,forget,check,billing,feedback,sent,output,price,more,secondary,warning,version,icon,dots};
+}
+module.exports={mount};

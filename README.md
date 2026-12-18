@@ -1,0 +1,67 @@
+# Crystal Upscale for Photoshop
+
+Upscale one layer with [Crystal Upscaler on Replicate](https://replicate.com/philz1337x/crystal-upscaler). The original layer stays intact. Photoshop embeds the returned PNG as a separate Smart Object and aligns it to the source. Its internal resolution stays full size.
+
+**[Download the latest CCX](https://github.com/avkotds/crystal-upscale/releases/latest)** · [Create a Replicate token](https://replicate.com/account/api-tokens) · [Check Replicate billing](https://replicate.com/account/billing)
+
+## Install
+
+1. Install Adobe Creative Cloud Desktop and Photoshop 25 or newer. Windows with Photoshop 28.0.1 is the tested configuration. macOS and earlier Photoshop releases are unverified.
+2. Open the [latest release](https://github.com/avkotds/crystal-upscale/releases/latest). Download the **.ccx** installer and **SHA256SUMS.txt**. The automatically generated source archives are for developers.
+3. Compare the installer’s SHA-256 with the checksum. For example, run the following in PowerShell from your download folder for version 0.4.6.
+
+   ```powershell
+   Get-FileHash -Algorithm SHA256 .\Crystal-Upscale-0.4.6.ccx
+   ```
+4. Double-click the CCX. Review the independent developer notice and permissions in Creative Cloud, then confirm installation. [Adobe’s installation guide](https://developer.adobe.com/uxp/guides/how-to/distribution/independent-distribution/) explains this distribution method.
+5. Open **Plugins → Crystal Upscale** in Photoshop. In the gear menu, paste your own [Replicate API token](https://replicate.com/account/api-tokens) and select **Save**. The three-dot menu lets you verify or forget the stored token. Verification checks authentication only.
+
+## Generate
+
+1. Select one visible, unclipped pixel layer or Smart Object in an 8-bit or 16-bit RGB document. Clear any selection marquee. The panel shows the source name, thumbnail and size.
+2. Review the blue upload size, predicted output dimensions and estimated USD price. The default caps the longer edge at 1280 pixels, preserves aspect ratio and never enlarges smaller inputs. Click the size to switch to the original document canvas. This sends the selected layer in its canvas position, with transparent space around it. Click again to return to the cap.
+3. Choose **Scale** (2×, 3× or 4×) and **Creativity** (0–10, default 8). Higher creativity can invent details or change faces and lettering. Check the output carefully.
+4. **Generate uploads the rendered layer to Replicate and may incur a charge.** Only send content you have permission to share. Keep the document and selection unchanged while the job runs.
+
+| Source | Mode | Uploaded | 2× result | Estimated USD |
+| --- | --- | --- | --- | --- |
+| 1920 × 1080 | Default | 1280 × 720 | 2560 × 1440 | $0.05 |
+| 1080 × 1920 | Default | 720 × 1280 | 1440 × 2560 | $0.05 |
+| 2000 × 2000 | Default | 1280 × 1280 | 2560 × 2560 | $0.10 |
+| 1920 × 1080 | Original canvas | 1920 × 1080 | 3840 × 2160 | $0.10 |
+
+Prices use the model’s [output-pixel tiers](https://replicate.com/philz1337x/crystal-upscaler#pricing). Check current terms before generating. Replicate determines the final cost. The panel does not read your credit balance.
+
+### Image quality and limits
+
+The plugin requests PNG, validates its signature, chunks, checksums and dimensions, then places the original download without re-encoding. The small JPEG panel thumbnail stays local. The external model can alter colors, opacity and fine details. A separate Photoshop layer mask helps preserve the original transparency when needed.
+
+The plugin limits sources to 36 megapixels and 16,384 pixels per side, and outputs to 36 megapixels and 8,192 pixels per side. The input PNG limit is 80 MiB. Original canvas mode rejects layers extending outside the canvas. If a cap is exceeded, choose a smaller scale or return to the default size.
+
+### Recover a job
+
+- If the panel offers **Resume prediction**, use the panel menu to continue polling or downloading the current job.
+- If placement fails after download, choose **Save last PNG** in the panel menu.
+- If submission status is uncertain, check [Replicate predictions](https://replicate.com/predictions) before generating again. A new submission can cost money. Recovery state is held for the current session.
+
+## Update
+
+In Settings, click the green **Version** control. The plugin anonymously requests the latest stable GitHub release. If a newer version is available, click **Releases**, verify its checksum and install its CCX through Creative Cloud. Keep the existing installation in place. Restart Photoshop if it still shows an older version. Updates are manual.
+
+The independent package ID is `com.avkotds.crystalupscale`. The token is stored locally using [Adobe UXP secureStorage](https://developer.adobe.com/photoshop/uxp/2022/uxp-api/reference-js/modules/uxp/key-value-storage/secure-storage). Keep a secure recovery method. Removing the plugin, resetting storage, switching machines or changing plugin IDs can require another sign-in. Forgetting the local token does not revoke it at Replicate.
+
+## Privacy
+
+The plugin sends the PNG, which may include image metadata, and prediction settings directly to Replicate. Authentication is limited to its API. The original model output is downloaded from Replicate’s delivery domains. The plugin requests temporary upload deletion after completion. Replicate controls its own retention. Temporary files can remain locally. The update check contacts GitHub without the token or image. There is no project-operated proxy or analytics endpoint. Never post a token, private image or signed download URL in an issue.
+
+## Verification and development
+
+Windows verification used Creative Cloud’s [Unified Plugin Installer Agent](https://helpx.adobe.com/creative-cloud/apps/integration-with-other-apps/manage-plugins/install-plugins-using-upia-tool.html) for a fresh installation and a same-ID upgrade from 0.4.5 to 0.4.6. An isolated offline test verified dummy-key retention across the upgrade and a normal Photoshop restart.
+
+A separate instrumented Developer Tools run used the same plugin JavaScript and a programmatic click on the native Generate button. One real 2× prediction with Creativity 8 sent a synthetic 1280 × 720 PNG and returned a 2560 × 1440 PNG. Photoshop’s exported Smart Object contents were byte-identical to the download. The original layer’s pixel hash was unchanged.
+
+Run `npm test` with Node.js 22.15+ for the offline suite. It requires no npm dependencies or account. For development, load `plugin/manifest.json` in Adobe UXP Developer Tools on a separate test profile. Package the `plugin` folder with Adobe’s Package command. Keep test files and credentials outside it.
+
+## License
+
+[MIT](LICENSE) covers this plugin’s code and original icons. This independent project is unaffiliated with Adobe, Replicate and the model author. The hosted service and model remain subject to their own terms.
