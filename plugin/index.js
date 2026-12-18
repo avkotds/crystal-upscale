@@ -6,6 +6,21 @@ const settings=require("./settings.js").createSettings(storage.secureStorage,she
 const defaults={mode:"canvas",scale:1};
 const state={source:null,...defaults,creativity:8,image:"",message:"",busy:false};
 let root,ui,last,pending,timer,active=false,preview=Promise.resolve(),revision=0;
+let watchTimer,observed;
+function watch(){
+  if(!active||!ps.selectionKey)return;
+  watchTimer=setTimeout(()=>{
+    if(!active)return;
+    if(!state.busy){
+      try{
+        const key=ps.selectionKey();
+        if(key!==observed)refresh(false,key);
+      }catch(_){/* Photoshop may be switching documents. Retry next tick. */}
+    }
+    watch();
+  },200);
+  if(watchTimer&&watchTimer.unref)watchTimer.unref();
+}
 function update(){if(ui) ui.update();}
 function message(text){state.message=text;update();}
 function mount(){
@@ -17,13 +32,19 @@ function mount(){
     }catch(_){}
   }});
 }
-async function refresh(force=false){
+async function refresh(force=false,key){
   if(!active||state.busy) return;
   let next;
   try{
+    observed=key;
     next=ps.source();
+    observed=next.doc+":"+next.history+":"+next.layer;
     api.plan(next.width,next.height,state.scale);
   }catch(e){
+    // Retry once on a missed or early event. Stable invalid selections stay idle.
+    if(!state.source&&state.message===e.message)return;
+    observed=undefined;
+    revision++;
     Object.assign(state,defaults);state.source=null;state.image="";message(e.message);return;
   }
   if(!force && JSON.stringify(state.source)===JSON.stringify(next)) return;
@@ -41,8 +62,8 @@ async function refresh(force=false){
 }
 function changed(){
   if(!active||state.busy) return;
-  if(timer)clearTimeout(timer);
-  timer=setTimeout(()=>refresh(),220);
+  // Coalesce rapid events without postponing updates indefinitely.
+  if(!timer)timer=setTimeout(()=>{timer=null;refresh();},32);
 }
 const events=["select","open","close","make","delete","historyStateChanged","set","move","transform","show","hide"];
 async function generate(resume){
@@ -51,6 +72,7 @@ async function generate(resume){
   if(!resume&&pending){message("Resume the previous job or dismiss it in the menu.");return;}
   state.busy=true;state.message=resume?"Resuming…":"Preparing…";
   if(timer)clearTimeout(timer);
+  timer=null;
   update();
   let attempted=false,finished=false,preparing=false,note="";
   try{
@@ -119,12 +141,14 @@ function deactivate(){
   if(ui){ui.field.value="";if(ui.resetSettings)ui.resetSettings();}
   if(active)action.removeNotificationListener(events,changed);
   active=false;revision++;
+  clearTimeout(watchTimer);watchTimer=null;
   if(timer)clearTimeout(timer);
+  timer=null;
 }
 entrypoints.setup({panels:{crystal:{
   menuItems:items,invokeMenu:menu,
   create(node){root=node;mount();},
-  show(node){if(!root){root=node;mount();}if(!active)action.addNotificationListener(events,changed);active=true;refresh(true);},
+  show(node){if(!root){root=node;mount();}if(!active){active=true;action.addNotificationListener(events,changed);watch();}refresh(true);},
   hide:deactivate,
   destroy(){deactivate();if(ui&&ui.dispose)ui.dispose();root=ui=null;}
 }}});

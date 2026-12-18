@@ -57,7 +57,8 @@ for(const [mode,reason] of [["opaque",/save the temporary PNG \(8800\)/],["save"
     assert.deepEqual(f.status(),{registered:mode==="wrong"?undefined:13,deleted:true,read:false,saved:false});
   });
 }
-function panelFixture(){
+function panelFixture(selectionKey){
+  let notify;
   let panel,actions,state,release,modal=false;
   const counts={prepare:0,run:0,place:0,listeners:0};
   const preview=new Promise(r=>release=r);
@@ -65,7 +66,8 @@ function panelFixture(){
     async preview(){modal=true;await preview;modal=false;return "preview";},check(){},
     async prepare(){assert.equal(modal,false);counts.prepare++;return {};},
     async stage(){return {};},async place(){counts.place++;}};
-  const action={addNotificationListener(){counts.listeners++;},removeNotificationListener(){counts.listeners--;}};
+  if(selectionKey)ps.selectionKey=selectionKey;
+  const action={addNotificationListener(events,fn){notify=fn;counts.listeners++;},removeNotificationListener(){counts.listeners--;}};
   load("index",{
     "uxp":{entrypoints:{setup:x=>{panel=x.panels.crystal;}},storage:{}},
     "photoshop":{action},"./photoshop.js":ps,
@@ -74,7 +76,7 @@ function panelFixture(){
     "./settings.js":{createSettings:()=>({read:async()=>"dummy"})}
   });
   panel.create({});panel.show({});
-  return {panel,counts,release,actions,state,ps,locked:()=>modal};
+  return {panel,counts,release,actions,state,ps,notify,locked:()=>modal};
 }
 test("Original canvas is in the panel menu and can be selected when the layer fits",async()=>{
   const f=panelFixture();f.release();
@@ -332,4 +334,41 @@ test("4K starts at OG 1× and cycles through all modes even when the dimensions 
     ui.sent.click();assert.equal(state.mode,mode);assert.equal(ui.output.textContent,"2400×1800");
   }
   assert.deepEqual(stateLog.sent,[]);assert.deepEqual(stateLog.posted,[]);panel.destroy();
+});
+
+test("rapid Photoshop events show only the latest selection even with a stale preview",async()=>{
+  const f=panelFixture();
+  try{
+    await Promise.resolve();
+    const source=f.ps.source;
+    let n=0;
+    f.ps.source=()=>({...source(),layer:++n+10});
+    for(let i=0;i<25;i++)f.notify();
+    await new Promise(r=>setTimeout(r,95));
+    assert.equal(n,1);assert.equal(f.state.source.layer,11);
+    f.release();await new Promise(r=>setTimeout(r,10));
+    assert.equal(f.state.image,"preview");assert.equal(f.counts.run,0);
+  }finally{f.release();f.panel.destroy();}
+});
+test("missed document, layer and history changes recover without redundant reads or hidden polling",async()=>{
+  let key="1:undefined:1",polls=0,reads=0;
+  const f=panelFixture(()=>{polls++;return key;});
+  const tick=()=>new Promise(r=>setTimeout(r,235));
+  try{
+    f.release();
+    const source=f.ps.source;
+    f.ps.source=()=>{
+      reads++;
+      if(!key)throw Error("Open an RGB document.");
+      const [doc,history,layer]=key.split(":").map(Number);
+      return {...source(),doc,history,layer};
+    };
+    await tick();assert.equal(reads,0);
+    key="";await tick();assert.equal(f.state.source,null);
+    key="2:1:1";await tick();assert.equal(f.state.source.doc,2);
+    key="2:1:3";await tick();assert.equal(f.state.source.layer,3);
+    key="2:4:3";await tick();assert.equal(f.state.source.history,4);
+    f.panel.hide();const n=polls;await tick();assert.equal(polls,n);
+    assert.equal(f.counts.run,0);
+  }finally{f.panel.destroy();}
 });

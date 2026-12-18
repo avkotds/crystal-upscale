@@ -2,7 +2,7 @@
   "manifestVersion": 5,
   "id": "com.avkotds.crystalupscale",
   "name": "Crystal Upscale",
-  "version": "0.4.14",
+  "version": "0.4.15",
   "main": "index.js",
   "host": {
     "app": "PS",

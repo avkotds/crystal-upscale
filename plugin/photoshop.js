@@ -8,6 +8,12 @@ async function play(command){
   if(r._obj==="error") throw Error(r.message||"Photoshop command failed.");
   return r;
 }
+// A cheap fallback for scripted document changes with no Action notification.
+function selectionKey(){
+  if(!app.documents.length)return "";
+  const d=app.activeDocument;
+  return d.id+":"+d.activeHistoryState.id+":"+Array.from(d.activeLayers,l=>l.id).join(",");
+}
 function source(){
   if(!app.documents.length) throw Error("Open an RGB document.");
   const doc=app.activeDocument, layers=doc.activeLayers;
@@ -241,4 +247,4 @@ async function saveCopy(staged){
   const file=await fs.getFileForSaving("Crystal-"+staged.meta.width+"x"+staged.meta.height+".png",{types:["png"]});
   if(file) await file.write(await staged.file.read(binary),binary);
 }
-module.exports={source,check,prepare,stage,place,saveCopy,preview};
+module.exports={selectionKey,source,check,prepare,stage,place,saveCopy,preview};
