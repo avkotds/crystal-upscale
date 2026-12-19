@@ -1,5 +1,5 @@
 "use strict";
-const VERSION="0.4.15";
+const VERSION="0.4.16";
 const {newer,update}=require("./update.js");
 const KEY="crystal.replicate";
 async function timed(request,url,options){
@@ -25,18 +25,24 @@ function createSettings(secure,shell,request=fetch,storage){
     return "Token saved on this device.";
   }
   async function forget(){
-    try{await secure.removeItem(KEY);}
+    try{await secure.removeItem(KEY);if(await read())throw Error();}
     catch(_){throw Error("Could not clear secure storage.");}
     return "Token removed from this device.";
   }
-  async function verify(){
+  async function verify(draft){
     try{
-      const token=await read();
-      if(!token)return "Save a token first.";
+      const stored=draft===undefined;
+      const token=stored?await read():draft;
+      if(!token)return "Enter a token first.";
+      if(typeof token!=="string"||!/^[a-zA-Z0-9_-]{8,256}$/.test(token))return "Invalid token format.";
       const r=await timed(request,"https://api.replicate.com/v1/account",
-        {method:"GET",headers:{Authorization:"Bearer "+token},redirect:"error"});
+        {method:"GET",cache:"no-store",headers:{Authorization:"Bearer "+token,"Cache-Control":"no-cache"},redirect:"error"});
       if(r.status===401||r.status===403)return "Replicate rejected this token.";
-      return r.ok?"Token verified.":"Replicate unavailable. Try later.";
+      if(!r.ok||r.status!==200||r.redirected)return "Replicate unavailable. Try later.";
+      const account=await r.json();
+      if(!account||typeof account.username!=="string"||!account.username.trim())return "Could not verify token.";
+      if(stored&&(await read())!==token)return "Saved token changed.";
+      return stored?"Saved token verified.":"Token verified. Save to use it.";
     }catch(_){return "Could not verify. Check your connection.";}
   }
   let updating=false;

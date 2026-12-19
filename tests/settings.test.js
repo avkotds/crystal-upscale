@@ -16,7 +16,7 @@ test("secure store round trip, non-billable verification, GitHub gets no token",
  const requests=[];
  const {actions,opened}=fixture(async(url,options)=>{
   requests.push({url,options});
-  return {ok:true,status:200,json:async()=>({tag_name:"v0.5.0",html_url:"https://invalid.example/untrusted"})};
+  return {ok:true,status:200,json:async()=>({username:"fixture",tag_name:"v0.5.0",html_url:"https://invalid.example/untrusted"})};
  });
  await actions.save("fake-token");assert.equal(await actions.read(),"fake-token");
  await actions.save("test-replacement");assert.equal(requests.length,0);
@@ -57,4 +57,16 @@ test("a write requires matching confirmation and failures never expose storage d
    const expected=failure==="write"?"Secure storage unavailable. Token not saved.":"Could not confirm save. Try again.";
    await assert.rejects(createSettings(secure,{}).save(value),{message:expected});
  }
+});
+test("rejection, bad account data, redirects and service errors cannot verify",async()=>{
+ for(const response of [{status:401},{status:403},{status:429},{status:503},{status:200,ok:true,redirected:true,json:async()=>({username:"fixture"})},{status:200,ok:true,json:async()=>({})}]){
+  const {actions}=fixture(async()=>response);
+  assert.doesNotMatch(await actions.verify("draft-fixture"),/verified/i);
+ }
+});
+test("Forget requires proof of deletion and verification cannot survive removal",async()=>{
+ const {actions}=fixture(async()=>{await actions.forget();return {ok:true,status:200,json:async()=>({username:"fixture"})};});
+ await actions.save("stored-fixture");assert.doesNotMatch(await actions.verify(),/verified/i);
+ const stuck=createSettings({removeItem:async()=>{},getItem:async()=>Buffer.from("stored-fixture")},{});
+ await assert.rejects(stuck.forget(),/Could not clear/);
 });

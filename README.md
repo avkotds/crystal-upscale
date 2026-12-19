@@ -14,7 +14,7 @@ Upscale one layer with [Crystal Upscaler on Replicate](https://replicate.com/phi
    Get-FileHash -Algorithm SHA256 .\Crystal-Upscale-0.4.14.ccx
    ```
 4. Double-click the CCX. Review the independent developer notice and permissions in Creative Cloud, then confirm installation. [Adobe’s installation guide](https://developer.adobe.com/uxp/guides/how-to/distribution/independent-distribution/) explains this distribution method.
-5. Open **Plugins → Crystal Upscale** in Photoshop. In the gear menu, paste your own [Replicate API token](https://replicate.com/account/api-tokens) and select **Save** below the field. **Token saved** appears after a matching read from secure storage and returns when you reopen Settings. Type a replacement to bring back Save. Use **×** to close Settings. The centered **Version** button checks for updates. The three-dot menu on the right lets you verify or forget the stored token. Verification checks authentication only.
+5. Open **Plugins → Crystal Upscale** in Photoshop. In the gear menu, paste your own [Replicate API token](https://replicate.com/account/api-tokens) and select **Save** below the field. **Token saved** appears after a matching read from secure storage and returns when you reopen Settings. Type a replacement to bring back Save. Use **×** to close Settings. The centered **Version** button checks for updates. In the three-dot menu, Verify checks the text in the field against Replicate. An empty field checks the saved token. Verification never saves a replacement or starts a prediction. Forget removes the local token and clears the field.
 
 ## Generate
 

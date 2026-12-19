@@ -161,14 +161,14 @@ function mount(root,state,actions){
     setTimeout(()=>{if(el&&el.focus)el.focus();},30);
   }
   function link(p,caption,fn){
-    const el=text(p,caption,{fontSize:"12px",cursor:"pointer",padding:"4px 1px",textDecoration:"underline"});
+    const el=text(p,caption,{fontSize:"12px",cursor:"pointer",padding:"3px 2px",border:"1px solid transparent",borderRadius:"3px",textDecoration:"underline"});
     el.setAttribute("role","button");el.setAttribute("aria-label",caption);el.setAttribute("tabindex","0");
     el.addEventListener("click",fn);
     el.addEventListener("keydown",event=>{
       if(event.key==="Enter"||event.key===" "){event.preventDefault();fn();}
     });
-    el.addEventListener("focus",()=>{el.style.backgroundColor="rgba(56,142,255,0.3)";});
-    el.addEventListener("blur",()=>{el.style.backgroundColor="transparent";});
+    el.addEventListener("focus",()=>{el.style.borderColor="#fff";});
+    el.addEventListener("blur",()=>{el.style.borderColor="transparent";});
     return el;
   }
   const between={...row,justifyContent:"space-between"};
@@ -215,7 +215,7 @@ function mount(root,state,actions){
     check.setAttribute("aria-label",check.title);
   }
   setUpdateLabel(versionName);
-  const secondary=node(settings,"div",{...row,justifyContent:"center",display:"none",marginTop:"6px",padding:"3px",borderRadius:"5px",backgroundColor:"rgba(90,145,214,.12)"});
+  const secondary=node(settings,"div",{...row,justifyContent:"center",display:"none",marginTop:"6px",padding:"3px",borderRadius:"5px"});
   secondary.setAttribute("role","menu");secondary.setAttribute("aria-label","Token actions");
   const entry=node(settings,"div",{...col,marginTop:"12px"});
   const field=node(entry,"sp-textfield",{width:"100%",margin:"0px"});
@@ -230,13 +230,13 @@ function mount(root,state,actions){
   savedLabel.setAttribute("role","status");savedLabel.setAttribute("aria-live","polite");
   let expanded=false,hasKey=false,checking=false,writing=false;
   function reveal(show,focus=false){
-    expanded=hasKey&&show;
+    expanded=show&&(hasKey||!!field.value);
     secondary.style.display=expanded?"flex":"none";
     more.setAttribute("aria-expanded",String(expanded));
     if(focus)focusOn(expanded?verify:more);
   }
   function saveState(){
-    const draft=!!(field.value||"").trim()||!!(actions.demo&&!hasKey);
+    const draft=!!field.value||!!(actions.demo&&!hasKey);
     const caption=writing?"Saving…":checking?"Checking…":"Save";
     save.textContent=caption;
     save.setAttribute("aria-label",caption==="Save"?"Save token":caption);
@@ -245,15 +245,18 @@ function mount(root,state,actions){
     save.style.display=stored?"none":"flex";
     save.style.justifyContent="center";
     savedLabel.style.display=stored?"flex":"none";
+    more.style.display=hasKey||draft?"flex":"none";
+    forget.style.display=hasKey?"flex":"none";
     field.disabled=waiting||!!actions.demo;
   }
   function saved(on){
     hasKey=on;saveState();
-    more.style.display=on?"flex":"none";
+
     reveal(false);
   }
   field.addEventListener("focus",()=>reveal(false));
   function onEdit(){
+    if(!checking)epoch++;
     feedback.textContent="";feedback.style.display="none";saveState();
   }
   field.addEventListener("input",onEdit);
@@ -288,17 +291,22 @@ function mount(root,state,actions){
   }
   const verify=link(secondary,"Verify",()=>perform(async()=>{
     reveal(false,true);
-    const answer=await actions.settings.verify();
-    return answer;
+    const draft=field.value||"";
+    const answer=await actions.settings.verify(draft||undefined);
+    return draft===(field.value||"")?answer:"";
   }));
   const forget=link(secondary,"Forget",()=>perform(async()=>{
-    field.value="";await actions.settings.forget();saved(false);saveState();focusOn(actions.demo?done:field);return "";
+    reveal(false);
+    try{await actions.settings.forget();}
+    catch(_){return "Could not confirm removal.";}
+    field.value="";saved(false);focusOn(actions.demo?done:field);
+    return "Token removed from this device.";
   }));
   forget.style.marginLeft="24px";
   for(const item of [verify,forget])item.setAttribute("role","menuitem");
   secondary.addEventListener("keydown",e=>{
     if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)){
-      e.preventDefault();focusOn(document.activeElement===verify?forget:verify);
+      e.preventDefault();focusOn(hasKey&&document.activeElement===verify?forget:verify);
     }
   });
   const feedback=text(settings,"",{fontSize:"11px",marginTop:"5px"});
@@ -371,7 +379,7 @@ function mount(root,state,actions){
     status.style.color=embedded?"#98e5bb":"inherit";
   }
   update();
-  function resetSettings(){field.value="";reveal(false);saveState();if(!waiting){visible=false;epoch++;checking=false;settings.style.display="none";box.style.display="flex";}}
+  function resetSettings(){field.value="";reveal(false);saveState();visible=false;epoch++;checking=false;settings.style.display="none";box.style.display="flex";}
   return {dispose,name,status,progress,options,resetSettings,update,go,scale,slider,box,gear,cog,toggle,settings,field,done,save,savedLabel,verify,forget,check,billing,feedback,sent,output,price,more,secondary,warning,version,icon,dots};
 }
 module.exports={mount};

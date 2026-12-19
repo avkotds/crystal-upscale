@@ -372,3 +372,28 @@ test("missed document, layer and history changes recover without redundant reads
     assert.equal(f.counts.run,0);
   }finally{f.panel.destroy();}
 });
+test("Verify prioritizes the draft and ignores late success after edits or panel reset",async()=>{
+ const mod=require("../plugin/settings.js");
+ const panel=load("panel",{"./settings.js":mod,"./crystal.js":api});
+ let finish,calls=0;
+ const settings=mod.createSettings({getItem:async()=>Buffer.from("saved-fixture")},{},async(url,opts)=>{
+   calls++;
+   assert.equal(opts.headers.Authorization,"Bearer draft-fixture");
+   return new Promise(resolve=>{finish=()=>resolve({status:200,ok:true,json:async()=>({username:"fixture"})});});
+ });
+ const ui=panel.mount(new Element(),{scale:1,creativity:8},{settings});
+ const edit=v=>{ui.field.value=v;ui.field.dispatchEvent(new Event("input"));};
+ const verify=()=>{ui.more.click();ui.verify.click();};
+ ui.gear.click();await flush();
+ edit("bla bla ba bla");verify();await flush();
+ assert.equal(calls,0);assert.match(ui.feedback.textContent,/Invalid/);
+ edit("draft-fixture");verify();edit("changed-fixture");finish();await flush();
+ assert.equal(ui.feedback.textContent,"");
+ edit("draft-fixture");verify();finish();await flush();
+ assert.match(ui.feedback.textContent,/Save to use/);
+ edit("another-fixture");assert.equal(ui.feedback.textContent,"");
+ edit("draft-fixture");verify();ui.resetSettings();finish();await flush();
+ assert.equal(ui.feedback.textContent,"");assert.equal(ui.field.value,"");
+ assert.equal(await settings.read(),"saved-fixture");
+ ui.dispose();
+});
