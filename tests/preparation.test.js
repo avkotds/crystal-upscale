@@ -12,7 +12,7 @@ function load(name,deps){
 function photoshop(fail){
   let locked=false,registered,deleted=false,read=false,saved=false;
   const layer={id:12,name:"Test",kind:"pixel",visible:true,bounds:{left:0,top:0,right:6,bottom:4}};
-  const doc={id:10,activeLayers:[layer],mode:"RGBColorMode",bitsPerChannel:"bitDepth8",width:6,height:4,activeHistoryState:{id:7}};
+  const doc={id:10,selection:{bounds:null},activeLayers:[layer],mode:"RGBColorMode",bitsPerChannel:"bitDepth8",width:6,height:4,activeHistoryState:{id:7}};
   const other={id:11},scratch={id:13,layers:[layer],width:6,height:4};
   const app={documents:[doc,other],activeDocument:doc};
   const file={async read(){assert.equal(locked,false);read=true;return new ArrayBuffer(10);},
@@ -114,14 +114,15 @@ class Element extends EventTarget{
   click(){this.dispatchEvent(new Event("click"));}
 }
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
-function offCanvas(failure){
+function offCanvas(failure,selection={bounds:null}){
   const layer={id:12,name:"Sample",kind:"smartObject",visible:true,bounds:{left:-4,top:1,right:1923,bottom:1079}};
-  const doc={id:10,activeLayers:[layer],mode:"RGBColorMode",bitsPerChannel:"bitDepth8",width:1920,height:1080,activeHistoryState:{id:7}};
+  const doc={id:10,selection,activeLayers:[layer],mode:"RGBColorMode",bitsPerChannel:"bitDepth8",width:1920,height:1080,activeHistoryState:{id:7}};
   const app={documents:[doc],activeDocument:doc};
   const stateLog={calls:[],sent:[],placed:[],posted:[],resizes:[]};
   let panel,ui,state,scratch,payload;
   const action={addNotificationListener(){},removeNotificationListener(){},async batchPlay([cmd]){
     stateLog.calls.push(cmd._obj);
+    if(failure==="metadata"&&cmd._obj==="get")throw Error("Request failed.");
     if(cmd._obj==="make"){
       scratch=app.activeDocument={id:13,width:1920,height:1080,layers:[{bounds:{...layer.bounds}}],
         async revealAll(){
@@ -396,4 +397,30 @@ test("Verify prioritizes the draft and ignores late success after edits or panel
  assert.equal(ui.feedback.textContent,"");assert.equal(ui.field.value,"");
  assert.equal(await settings.read(),"saved-fixture");
  ui.dispose();
+});
+const entire=Object.freeze({left:0,top:0,right:1920,bottom:1080});
+for(const [kind,selection,problem,expected] of [
+  ["partial",{bounds:{...entire,right:1919},solid:true},null,/Active selection/],
+  ["holes or feathering",{bounds:entire,solid:false},null,/Active selection/],
+  ["unknown coverage",{bounds:entire},null,/Active selection/],
+  ["missing selection API",null,null,/pixel selection/],
+  ["unreadable bounds",{get bounds(){throw Error("Request failed.");}},null,/pixel selection/],
+  ["unreadable coverage",{bounds:entire,get solid(){throw Error();}},null,/pixel selection/],
+  ["clipping read",{bounds:null},"metadata",/layer clipping information/],
+  ["HD with off-canvas pixels",{bounds:entire,solid:true},"hd",/Active selection/],
+])test("Generate stops before copying or uploading: "+kind,async()=>{
+  const {ui,panel,state,stateLog:l}=offCanvas(problem,Object.freeze(selection));
+  try{
+    await flush();if(problem==="hd")ui.sent.click();ui.go.click();await flush();
+    assert.match(state.message,/^Nothing uploaded/);assert.match(state.message,expected);
+    assert.ok(!l.calls.includes("make"));assert.equal(l.sent.length+l.posted.length+l.placed.length,0);
+  }finally{panel.destroy();}
+});
+test("Select All permits only OG canvas pixels, with the selection preserved",async()=>{
+  const {ui,panel,stateLog:l}=offCanvas(null,Object.freeze({bounds:entire,solid:true}));
+  try{
+    await flush();ui.go.click();await flush();
+    assert.deepEqual(l.sent,[[1920,1080,true]]);assert.equal(l.placed.length,1);
+    assert.deepEqual(l.calls,["get","make","save"]);
+  }finally{panel.destroy();}
 });

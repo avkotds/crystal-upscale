@@ -77,6 +77,23 @@ function checkJob(s,job){
   if(planned.blocked)throw Error(planned.blocked);
   if(["width","height","x","y","pixels","cost","canvas","frameWidth","frameHeight"].some(k=>planned[k]!==job[k]))throw Error("Size or price changed. Check the preview.");
 }
+// Photoshop 25+ Selection.solid requires a rectangle of fully selected pixels.
+// Bounds alone cannot distinguish Select All from a feathered or hollow mask.
+function checkSelection(doc,s,job){
+  let full;
+  try{
+    const selection=doc.selection;
+    const b=selection.bounds;
+    if(b===null)return;
+    if(!b)throw Error();
+    full=job.canvas===true&&b.left===0&&b.top===0&&
+      b.right===s.canvasWidth&&b.bottom===s.canvasHeight&&selection.solid===true;
+  }catch(e){
+    if(e&&(e.number===9||e.number===-128))throw e;
+    throw Error("Cannot read the pixel selection. Check Select > Deselect.");
+  }
+  if(!full)throw Error("Active selection. Deselect only to process the whole input.");
+}
 async function prepare(s,job){
   checkJob(s,job);
   let file,step="create the temporary PNG";
@@ -87,11 +104,13 @@ async function prepare(s,job){
     let offset=null;
     step="start editing";
     const snapshot=await core.executeAsModal(async ctx=>{
-      step="read the selected layer";
+      step="recheck the active layer";
       check(s);
       const doc=app.activeDocument;
-      if(doc.selection && doc.selection.bounds) throw Error("Deselect the marquee before generating.");
+      checkSelection(doc,s,job);
+      step="read layer clipping information";
       const info=await play({_obj:"get",_target:[{_ref:"layer",_id:s.layer}]});
+      if(!info)throw Error("Cannot read layer clipping information.");
       if(info.group) throw Error("Select an unclipped layer.");
       step="copy the layer to a temporary document";
       const prior=new Set(Array.from(app.documents,d=>d.id));
@@ -153,6 +172,7 @@ async function prepare(s,job){
       step="close the temporary document";
       return mask;
     },{commandName:"Prepare selected layer"});
+    step="recheck the layer after export";
     check(s);
     step="read the temporary PNG";
     const input=await file.read(binary);
