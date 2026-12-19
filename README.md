@@ -18,7 +18,7 @@ Upscale one layer with [Crystal Upscaler on Replicate](https://replicate.com/phi
 
 ## Generate
 
-1. Select one visible, unclipped pixel layer or Smart Object in an 8-bit or 16-bit RGB document. Clear any selection marquee. The panel shows the source name, thumbnail and size.
+1. Select one visible, unclipped pixel layer or Smart Object in an 8-bit or 16-bit RGB document. OG accepts Select All when Photoshop confirms a solid selection covering the entire canvas. Partial selections are protected. Clear the marquee only if you intend to process the full input. HD and FHD require no marquee. The panel shows the source name, thumbnail and size.
 2. Each new layer or document starts at **OG (original canvas)** and **1×**. Click the blue size button to cycle **OG → HD → FHD → OG**. Check the upload size, output size and estimated USD price. Changing the size keeps the current scale and never starts a job.
 3. Choose **Scale** (1×, 2×, 3× or 4×) and **Creativity** (0–10, default 8). At 1× the output has the uploaded dimensions. Crystal still processes the image and charges for the prediction. Higher creativity can invent details or change faces and lettering.
 4. **Generate uploads the rendered layer to Replicate and may incur a charge.** Only send content you have permission to share. Keep the document and selection unchanged while the job runs.

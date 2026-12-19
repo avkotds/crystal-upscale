@@ -149,6 +149,7 @@ function offCanvas(failure,selection={bounds:null}){
   }};
   const core={async executeAsModal(fn){
     try{return await fn({hostControl:{registerAutoCloseDocument:async()=>{}}});}
+    catch(e){if(failure==="opaqueModal")throw Error("Request failed.");throw e;}
     finally{app.activeDocument=doc;}
   }};
   const imaging={getPixels:async()=>scratch.width===1920?
@@ -400,6 +401,7 @@ test("Verify prioritizes the draft and ignores late success after edits or panel
 });
 const entire=Object.freeze({left:0,top:0,right:1920,bottom:1080});
 for(const [kind,selection,problem,expected] of [
+  ["opaque modal",{bounds:entire,solid:false},"opaqueModal",/Active selection/],
   ["partial",{bounds:{...entire,right:1919},solid:true},null,/Active selection/],
   ["holes or feathering",{bounds:entire,solid:false},null,/Active selection/],
   ["unknown coverage",{bounds:entire},null,/Active selection/],

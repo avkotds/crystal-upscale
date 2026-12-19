@@ -84,7 +84,7 @@ function checkSelection(doc,s,job){
   try{
     const selection=doc.selection;
     const b=selection.bounds;
-    if(b===null)return;
+    if(b===null)return false;
     if(!b)throw Error();
     full=job.canvas===true&&b.left===0&&b.top===0&&
       b.right===s.canvasWidth&&b.bottom===s.canvasHeight&&selection.solid===true;
@@ -93,10 +93,11 @@ function checkSelection(doc,s,job){
     throw Error("Cannot read the pixel selection. Check Select > Deselect.");
   }
   if(!full)throw Error("Active selection. Deselect only to process the whole input.");
+  return true;
 }
 async function prepare(s,job){
   checkJob(s,job);
-  let file,step="create the temporary PNG";
+  let file,selectionError,step="create the temporary PNG";
   try{
     const folder=await fs.getTemporaryFolder();
     file=await folder.createFile("crystal-in-"+Date.now()+".png");
@@ -107,7 +108,11 @@ async function prepare(s,job){
       step="recheck the active layer";
       check(s);
       const doc=app.activeDocument;
-      checkSelection(doc,s,job);
+      // Some UXP hosts replace errors thrown inside executeAsModal with
+      // "Request failed". Preserve this guard without changing the selection.
+      step="read the pixel selection";
+      try{checkSelection(doc,s,job);}
+      catch(e){selectionError=e;throw e;}
       step="read layer clipping information";
       const info=await play({_obj:"get",_target:[{_ref:"layer",_id:s.layer}]});
       if(!info)throw Error("Cannot read layer clipping information.");
@@ -186,6 +191,7 @@ async function prepare(s,job){
     if(mask&&!meta.alpha)throw Error("Input PNG lost transparency. Upload stopped.");
     return {input,mask};
   }catch(error){
+    if(selectionError)error=selectionError;
     const code=error&&Number.isInteger(error.number)?error.number:null;
     if(code===9)throw Error("Photoshop is busy. Finish the open command first.");
     if(code===-128)throw Error("Preparation cancelled.");
@@ -213,6 +219,7 @@ async function place(s,job,staged,mask){
   return core.executeAsModal(async ctx=>{
     check(s);
     const doc=app.activeDocument;
+    const restoreAll=checkSelection(doc,s,job);
     const suspension=await ctx.hostControl.suspendHistory({documentID:s.doc,name:"Crystal Upscale "+job.scale+"×"});
     let success=false;
     try{
@@ -258,6 +265,11 @@ async function place(s,job,staged,mask){
         throw Error("Full-size embedding failed. Placement undone.");
       if([target.left,target.top,target.left+target.width,target.top+target.height].some((v,i)=>Math.abs(v-transform[[0,1,4,5][i]])>1))
         throw Error("Alignment check failed. Placement undone.");
+      // Place may consume Select All. Restore it within the same undo step.
+      if(restoreAll&&!checkSelection(doc,s,job)){
+        await doc.selection.selectAll();
+        if(!checkSelection(doc,s,job))throw Error("Cannot restore Select All.");
+      }
       success=true;
       return {layer:layer.id,kind:layer.kind,linked:info.smartObject.linked,width:size.width,height:size.height,transform,hasMask:!!info.hasUserMask};
     }finally{await ctx.hostControl.resumeHistory(suspension,success);}
